@@ -24,14 +24,26 @@ export async function GET(_request: Request, context: RouteContext) {
 
   try {
     const supabase = await getSupabaseServerClient();
+
     const { data, error } = await supabase
+      .from("post_comments_public")
+      .select("id, post_id, parent_id, author, author_username, body, created_at")
+      .eq("post_id", id.data)
+      .order("created_at", { ascending: true });
+
+    if (!error && data) {
+      return NextResponse.json({ comments: data });
+    }
+
+    console.warn("post_comments_public read failed, falling back to post_comments:", error?.message);
+    const fallback = await supabase
       .from("post_comments")
       .select("id, post_id, parent_id, author_id, body, created_at, profiles(username, display_name)")
       .eq("post_id", id.data)
       .order("created_at", { ascending: true });
 
-    if (error) {
-      console.error("Supabase comments list failed:", error.message);
+    if (fallback.error) {
+      console.error("Supabase comments list failed:", fallback.error.message);
       return NextResponse.json({ error: "Could not load comments. Please try again." }, { status: 502 });
     }
 
@@ -45,7 +57,7 @@ export async function GET(_request: Request, context: RouteContext) {
       profiles: { username: string; display_name: string | null } | null;
     };
 
-    const rows = (data ?? []) as unknown as CommentRow[];
+    const rows = (fallback.data ?? []) as unknown as CommentRow[];
     const comments = rows.map((row) => ({
       id: row.id,
       post_id: row.post_id,
