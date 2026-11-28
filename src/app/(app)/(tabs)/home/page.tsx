@@ -460,13 +460,18 @@ function HomeContent() {
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return posts.filter((p) => {
+    const filtered = posts.filter((p) => {
       if (alertOnly && !p.alert_type) return false;
       if (postTagFilter !== "all" && p.tag !== postTagFilter) return false;
       if (!q) return true;
       return p.title.toLowerCase().includes(q) || p.body.toLowerCase().includes(q);
     });
-  }, [posts, searchQuery, postTagFilter, alertOnly]);
+    return filtered.sort((a, b) => {
+      const helpfulDiff = (helpful[b.id]?.count ?? b.helpful_count ?? 0) - (helpful[a.id]?.count ?? a.helpful_count ?? 0);
+      if (helpfulDiff !== 0) return helpfulDiff;
+      return Date.parse(b.created_at) - Date.parse(a.created_at);
+    });
+  }, [posts, searchQuery, postTagFilter, alertOnly, helpful]);
 
   const activeTopicName = CITIES.find((c) => c.slug === activeTopic)?.name ?? "General";
 
@@ -597,6 +602,9 @@ function HomeContent() {
       marked: !current.marked,
     };
     setHelpful((prev) => ({ ...prev, [postId]: optimistic }));
+    setPosts((prev) =>
+      prev.map((p) => (p.id === postId ? { ...p, helpful_count: optimistic.count, helpful_marked: optimistic.marked } : p)),
+    );
 
     try {
       const response = await fetch(`/api/posts/${encodeURIComponent(postId)}/helpful`, {
@@ -607,15 +615,21 @@ function HomeContent() {
         helpfulCount?: number | null;
         marked?: boolean;
       };
-      setHelpful((prev) => ({
-        ...prev,
-        [postId]: {
-          count: typeof data.helpfulCount === "number" ? data.helpfulCount : optimistic.count,
-          marked: typeof data.marked === "boolean" ? data.marked : optimistic.marked,
-        },
-      }));
+      const next = {
+        count: typeof data.helpfulCount === "number" ? data.helpfulCount : optimistic.count,
+        marked: typeof data.marked === "boolean" ? data.marked : optimistic.marked,
+      };
+      setHelpful((prev) => ({ ...prev, [postId]: next }));
+      setPosts((prev) =>
+        prev.map((p) => (p.id === postId ? { ...p, helpful_count: next.count, helpful_marked: next.marked } : p)),
+      );
     } catch {
       setHelpful((prev) => ({ ...prev, [postId]: current }));
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId ? { ...p, helpful_count: current.count, helpful_marked: current.marked } : p,
+        ),
+      );
     }
   }
 
