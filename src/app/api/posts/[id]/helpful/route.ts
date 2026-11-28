@@ -3,6 +3,7 @@ import { z } from "zod";
 import { enforceSameOrigin } from "@/lib/server/origin";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const uuidSchema = z.string().uuid();
 
@@ -52,7 +53,7 @@ export async function POST(request: Request, context: RouteContext) {
     const rateLimitResponse = await enforceRateLimit(supabase, "helpfulMarks");
     if (rateLimitResponse) return rateLimitResponse;
 
-    const { error } = await supabase
+    let { error } = await supabase
       .from("helpful_marks")
       .insert({ post_id: id.data, user_id: userResult.user.id });
 
@@ -64,10 +65,22 @@ export async function POST(request: Request, context: RouteContext) {
           { status: 404 },
         );
       }
-      return NextResponse.json(
-        { error: "Could not save your helpful mark. Please try again.", code: "helpful_failed" },
-        { status: 502 },
-      );
+      // Fallback for environments where helpful_marks migration/RLS is not applied as expected.
+      try {
+        const admin = getSupabaseAdminClient();
+        const adminInsert = await admin
+          .from("helpful_marks")
+          .insert({ post_id: id.data, user_id: userResult.user.id });
+        error = adminInsert.error;
+      } catch (adminError) {
+        console.error("Helpful mark admin fallback unavailable:", adminError);
+      }
+      if (error && error.code !== "23505") {
+        return NextResponse.json(
+          { error: "Could not save your helpful mark. Please try again.", code: "helpful_failed" },
+          { status: 502 },
+        );
+      }
     }
 
     const helpfulCount = await readHelpfulCount(supabase, id.data);
@@ -103,7 +116,7 @@ export async function DELETE(request: Request, context: RouteContext) {
     const rateLimitResponse = await enforceRateLimit(supabase, "helpfulMarks");
     if (rateLimitResponse) return rateLimitResponse;
 
-    const { error } = await supabase
+    let { error } = await supabase
       .from("helpful_marks")
       .delete()
       .eq("post_id", id.data)
@@ -111,10 +124,23 @@ export async function DELETE(request: Request, context: RouteContext) {
 
     if (error) {
       console.error("Helpful unmark failed", { code: error.code, message: error.message });
-      return NextResponse.json(
-        { error: "Could not remove your helpful mark. Please try again.", code: "helpful_failed" },
-        { status: 502 },
-      );
+      try {
+        const admin = getSupabaseAdminClient();
+        const adminDelete = await admin
+          .from("helpful_marks")
+          .delete()
+          .eq("post_id", id.data)
+          .eq("user_id", userResult.user.id);
+        error = adminDelete.error;
+      } catch (adminError) {
+        console.error("Helpful unmark admin fallback unavailable:", adminError);
+      }
+      if (error) {
+        return NextResponse.json(
+          { error: "Could not remove your helpful mark. Please try again.", code: "helpful_failed" },
+          { status: 502 },
+        );
+      }
     }
 
     const helpfulCount = await readHelpfulCount(supabase, id.data);

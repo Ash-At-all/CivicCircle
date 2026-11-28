@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo, Suspense } from "react";
+import { useEffect, useState, useMemo, useRef, Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -264,6 +264,8 @@ function HomeContent() {
   const [activity, setActivity] = useState<HighlightsResponse | null>(null);
   const [quickAsk, setQuickAsk] = useState("");
   const [nowMs, setNowMs] = useState(0);
+  const [helpfulRankSnapshot, setHelpfulRankSnapshot] = useState<Record<string, { count: number; marked: boolean }>>({});
+  const helpfulRef = useRef(helpful);
   const [polls, setPolls] = useState<Record<string, PollResult>>({});
   const [votedPolls, setVotedPolls] = useState<Record<string, string>>({});
 
@@ -300,11 +302,19 @@ function HomeContent() {
   }, [composeParam, router, searchParams]);
 
   useEffect(() => {
+    helpfulRef.current = helpful;
+  }, [helpful]);
+
+  useEffect(() => {
     const readyId = window.setTimeout(() => setHeroReady(true), 0);
     const id = window.setInterval(() => setHeroTick((t) => t + 1), 60000);
+    const rankId = window.setInterval(() => {
+      setHelpfulRankSnapshot(helpfulRef.current);
+    }, 150000);
     return () => {
       window.clearTimeout(readyId);
       window.clearInterval(id);
+      window.clearInterval(rankId);
     };
   }, []);
 
@@ -436,6 +446,7 @@ function HomeContent() {
           };
         }
         setHelpful(helpfulMap);
+        setHelpfulRankSnapshot(helpfulMap);
         const pollMap: Record<string, PollResult> = {};
         for (const p of data) {
           const poll = p.poll;
@@ -472,11 +483,13 @@ function HomeContent() {
       return p.title.toLowerCase().includes(q) || p.body.toLowerCase().includes(q);
     });
     return filtered.sort((a, b) => {
-      const helpfulDiff = (helpful[b.id]?.count ?? b.helpful_count ?? 0) - (helpful[a.id]?.count ?? a.helpful_count ?? 0);
+      const helpfulDiff =
+        (helpfulRankSnapshot[b.id]?.count ?? b.helpful_count ?? 0) -
+        (helpfulRankSnapshot[a.id]?.count ?? a.helpful_count ?? 0);
       if (helpfulDiff !== 0) return helpfulDiff;
       return Date.parse(b.created_at) - Date.parse(a.created_at);
     });
-  }, [posts, searchQuery, postTagFilter, alertOnly, helpful]);
+  }, [posts, searchQuery, postTagFilter, alertOnly, helpfulRankSnapshot]);
 
   const activeTopicName = CITIES.find((c) => c.slug === activeTopic)?.name ?? "General";
 
