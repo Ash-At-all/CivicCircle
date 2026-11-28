@@ -265,7 +265,9 @@ function HomeContent() {
   const [quickAsk, setQuickAsk] = useState("");
   const [nowMs, setNowMs] = useState(0);
   const [helpfulRankSnapshot, setHelpfulRankSnapshot] = useState<Record<string, { count: number; marked: boolean }>>({});
+  const [voteRankSnapshot, setVoteRankSnapshot] = useState<Record<string, number>>({});
   const helpfulRef = useRef(helpful);
+  const voteRef = useRef(voteScores);
   const [polls, setPolls] = useState<Record<string, PollResult>>({});
   const [votedPolls, setVotedPolls] = useState<Record<string, string>>({});
 
@@ -306,10 +308,16 @@ function HomeContent() {
   }, [helpful]);
 
   useEffect(() => {
+    voteRef.current = voteScores;
+  }, [voteScores]);
+
+  useEffect(() => {
     const readyId = window.setTimeout(() => setHeroReady(true), 0);
     const id = window.setInterval(() => setHeroTick((t) => t + 1), 60000);
     const rankId = window.setInterval(() => {
       setHelpfulRankSnapshot(helpfulRef.current);
+      setVoteRankSnapshot(voteRef.current);
+      setNowMs(Date.now());
     }, 150000);
     return () => {
       window.clearTimeout(readyId);
@@ -447,6 +455,7 @@ function HomeContent() {
         }
         setHelpful(helpfulMap);
         setHelpfulRankSnapshot(helpfulMap);
+        setVoteRankSnapshot(scoreMap);
         const pollMap: Record<string, PollResult> = {};
         for (const p of data) {
           const poll = p.poll;
@@ -482,14 +491,22 @@ function HomeContent() {
       if (!q) return true;
       return p.title.toLowerCase().includes(q) || p.body.toLowerCase().includes(q);
     });
+    const hotScore = (p: (typeof filtered)[number]) => {
+      const helpful = helpfulRankSnapshot[p.id]?.count ?? p.helpful_count ?? 0;
+      const likes = voteRankSnapshot[p.id] ?? p.votes ?? 0;
+      const score = helpful * 3 + likes;
+      const created = Date.parse(p.created_at);
+      const ageHours = Number.isFinite(created) && nowMs > 0 ? Math.max(0, (nowMs - created) / 3600000) : 48;
+      const recencyBoost = Math.max(0, 48 - ageHours) / 48; // new posts get boost for 48h
+      return Math.log10(Math.max(score, 1)) + recencyBoost * 2 + score * 0.01;
+    };
+
     return filtered.sort((a, b) => {
-      const helpfulDiff =
-        (helpfulRankSnapshot[b.id]?.count ?? b.helpful_count ?? 0) -
-        (helpfulRankSnapshot[a.id]?.count ?? a.helpful_count ?? 0);
-      if (helpfulDiff !== 0) return helpfulDiff;
+      const diff = hotScore(b) - hotScore(a);
+      if (diff !== 0) return diff;
       return Date.parse(b.created_at) - Date.parse(a.created_at);
     });
-  }, [posts, searchQuery, postTagFilter, alertOnly, helpfulRankSnapshot]);
+  }, [posts, searchQuery, postTagFilter, alertOnly, helpfulRankSnapshot, voteRankSnapshot, nowMs]);
 
   const activeTopicName = CITIES.find((c) => c.slug === activeTopic)?.name ?? "General";
 
