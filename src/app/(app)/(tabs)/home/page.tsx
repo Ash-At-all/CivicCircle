@@ -550,13 +550,17 @@ function HomeContent() {
     e.stopPropagation();
     e.preventDefault();
     const current = votes[postId] ?? 0;
-    setVotes((prev) => ({ ...prev, [postId]: current + 1 }));
+    const next = current > 0 ? 0 : 1;
+    setVotes((prev) => ({ ...prev, [postId]: next }));
     try {
-      await fetch(`/api/posts/${encodeURIComponent(postId)}/votes`, {
+      const response = await fetch(`/api/posts/${encodeURIComponent(postId)}/votes`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ vote: 1 }),
+        body: JSON.stringify({ vote: next }),
       });
+      const data = (await response.json().catch(() => null)) as { score?: number; vote?: number } | null;
+      const nextScore = typeof data?.score === "number" ? data.score : next;
+      setVotes((prev) => ({ ...prev, [postId]: nextScore }));
     } catch {
       // optimistic
     }
