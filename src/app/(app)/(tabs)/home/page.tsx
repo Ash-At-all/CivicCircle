@@ -228,6 +228,11 @@ function HomeContent() {
   const [voteScores, setVoteScores] = useState<Record<string, number>>({});
   const [myVotes, setMyVotes] = useState<Record<string, number>>({});
   const [helpful, setHelpful] = useState<Record<string, { count: number; marked: boolean }>>({});
+  const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({});
+  const [commentsByPost, setCommentsByPost] = useState<Record<string, Array<{ id: string; author: string; author_username?: string | null; body: string; created_at: string; replies: unknown[] }>>>({});
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [commentLoading, setCommentLoading] = useState<Record<string, boolean>>({});
+  const [commentPosting, setCommentPosting] = useState<Record<string, boolean>>({});
   const [createPostOpen, setCreatePostOpen] = useState(false);
 
   const [postTitle, setPostTitle] = useState("");
@@ -630,6 +635,45 @@ function HomeContent() {
           p.id === postId ? { ...p, helpful_count: current.count, helpful_marked: current.marked } : p,
         ),
       );
+    }
+  }
+
+  async function toggleComments(postId: string) {
+    const nextOpen = !expandedComments[postId];
+    setExpandedComments((prev) => ({ ...prev, [postId]: nextOpen }));
+    if (!nextOpen || commentsByPost[postId]) return;
+    setCommentLoading((prev) => ({ ...prev, [postId]: true }));
+    try {
+      const res = await fetch(`/api/posts/${encodeURIComponent(postId)}/comments`, { cache: "no-store" });
+      const json = (await res.json().catch(() => ({}))) as { comments?: Array<{ id: string; author: string; author_username?: string | null; body: string; created_at: string; replies?: unknown[] }> };
+      if (res.ok) {
+        setCommentsByPost((prev) => ({ ...prev, [postId]: (json.comments ?? []).map((c) => ({ ...c, replies: c.replies ?? [] })) }));
+      }
+    } finally {
+      setCommentLoading((prev) => ({ ...prev, [postId]: false }));
+    }
+  }
+
+  async function submitComment(postId: string) {
+    const body = (commentDrafts[postId] ?? "").trim();
+    if (!body) return;
+    setCommentPosting((prev) => ({ ...prev, [postId]: true }));
+    try {
+      const res = await fetch(`/api/posts/${encodeURIComponent(postId)}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { comment?: { id: string; author: string; author_username?: string | null; body: string; created_at: string; replies?: unknown[] }; error?: string };
+      if (!res.ok) throw new Error(json.error || "Could not post comment.");
+      if (json.comment) {
+        setCommentsByPost((prev) => ({ ...prev, [postId]: [...(prev[postId] ?? []), { ...json.comment!, replies: json.comment!.replies ?? [] }] }));
+        setCommentDrafts((prev) => ({ ...prev, [postId]: "" }));
+      }
+    } catch {
+      // keep draft; no hard crash
+    } finally {
+      setCommentPosting((prev) => ({ ...prev, [postId]: false }));
     }
   }
 
@@ -1368,14 +1412,16 @@ function HomeContent() {
                       </button>
                     ) : null}
 
-                    <Link
-                      href={`/chat/${activeTopic}`}
+                    <button
+                      type="button"
+                      onClick={() => void toggleComments(post.id)}
                       className="action-pill gap-1.5"
-                      aria-label={`Discuss in ${activeTopicName} chat`}
+                      aria-expanded={Boolean(expandedComments[post.id])}
+                      aria-label={`${expandedComments[post.id] ? "Hide" : "Show"} comments for ${post.title}`}
                     >
                       <MessageSquare className="h-[18px] w-[18px] text-[var(--ash)]" strokeWidth={1.7} aria-hidden="true" />
                       <span className="text-[13px] font-medium">Discuss</span>
-                    </Link>
+                    </button>
 
                     {post.mine ? (
                       <button
@@ -1401,6 +1447,54 @@ function HomeContent() {
                       }}
                     />
                   </div>
+
+                  {expandedComments[post.id] ? (
+                    <div className="border-t border-[var(--hairline)] px-4 py-3">
+                      <p className="text-[12px] font-medium text-[var(--mute)]">Comments</p>
+                      {commentLoading[post.id] ? (
+                        <p className="mt-2 text-[13px] text-[var(--ash)]">Loading comments...</p>
+                      ) : (commentsByPost[post.id] ?? []).length === 0 ? (
+                        <p className="mt-2 text-[13px] text-[var(--ash)]">No comments yet. Start the conversation.</p>
+                      ) : (
+                        <div className="mt-2 space-y-2">
+                          {(commentsByPost[post.id] ?? []).map((comment) => (
+                            <div key={comment.id} className="rounded-[12px] bg-[var(--surface-elevated)] px-3 py-2">
+                              <div className="flex items-center gap-2 text-[11px] text-[var(--ash)]">
+                                <span className="font-medium text-[var(--ink)]">{comment.author || "Anonymous"}</span>
+                                <span>{relativeTime(comment.created_at)}</span>
+                              </div>
+                              <p className="mt-1 text-[13px] leading-relaxed text-[var(--body-text)]">{comment.body}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="mt-3 flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={commentDrafts[post.id] ?? ""}
+                          onChange={(e) => setCommentDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                              void submitComment(post.id);
+                            }
+                          }}
+                          placeholder="Write a comment..."
+                          className="field h-10 flex-1 rounded-full px-3 text-[13px]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void submitComment(post.id)}
+                          disabled={commentPosting[post.id] || !(commentDrafts[post.id] ?? "").trim()}
+                          className="btn btn-primary h-10 rounded-full px-3"
+                          aria-label="Post comment"
+                        >
+                          <Send className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                 </article>
               ))}
             </div>
