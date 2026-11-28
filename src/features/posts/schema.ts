@@ -19,11 +19,14 @@ export const postDraftSchema = z.object({
   alert_type: postAlertTypeSchema,
 }).strict();
 
-export const postImagePathSchema = z.string()
-  .regex(
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/i,
-    "Post images must be compressed WebP files.",
-  );
+export const postImagePathSchema = z.string().refine(
+  (value) => {
+    const barePath = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/i;
+    const publicUrl = /^https?:\/\/\S+\/post-images\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/i;
+    return barePath.test(value) || publicUrl.test(value);
+  },
+  { message: "Post images must be compressed WebP files." },
+);
 
 export const postCreateRequestSchema = z.object({
   post: postDraftSchema,
