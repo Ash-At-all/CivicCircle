@@ -8,6 +8,7 @@ import { getSupabaseServerClient } from "@/lib/supabase/server";
 const MAX_REQUEST_BYTES = 16 * 1024;
 
 type HelpfulSummary = { count: number; marked: boolean };
+type VoteSummary = { score: number; myVote: number };
 
 type PollSummary = {
   id: string;
@@ -17,6 +18,28 @@ type PollSummary = {
   expires_at: string;
   options: Array<{ id: string; text: string }>;
 };
+
+async function loadVoteSummaries(
+  supabase: Awaited<ReturnType<typeof getSupabaseServerClient>>,
+  postIds: string[],
+): Promise<Record<string, VoteSummary>> {
+  const summaries: Record<string, VoteSummary> = {};
+  if (postIds.length === 0) return summaries;
+
+  const { data, error } = await supabase.rpc("get_post_vote_summaries", { p_post_ids: postIds });
+  if (error) {
+    console.warn("Vote summary lookup failed:", error.message);
+    return summaries;
+  }
+
+  for (const row of (data ?? []) as Array<{ post_id: string; score: number | string; my_vote: number | string }>) {
+    summaries[String(row.post_id)] = {
+      score: Number(row.score ?? 0),
+      myVote: Number(row.my_vote ?? 0),
+    };
+  }
+  return summaries;
+}
 
 async function loadPollSummaries(
   supabase: Awaited<ReturnType<typeof getSupabaseServerClient>>,
@@ -123,8 +146,12 @@ export async function GET(request: Request) {
     const { data: postsData, error: postsError } = await queryWithAnon;
 
     if (!postsError && postsData) {
-      const helpful = await loadHelpfulSummaries(supabase, postsData.map((p) => p.id));
-      const pollSummaries = await loadPollSummaries(supabase, postsData.map((p) => p.id));
+      const ids = postsData.map((p) => p.id);
+      const [helpful, pollSummaries, voteSummaries] = await Promise.all([
+        loadHelpfulSummaries(supabase, ids),
+        loadPollSummaries(supabase, ids),
+        loadVoteSummaries(supabase, ids),
+      ]);
       const posts = postsData.map(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (p: any) => ({
@@ -134,6 +161,8 @@ export async function GET(request: Request) {
         helpful_marked: helpful[p.id]?.marked ?? false,
         alert_type: (p as { alert_type?: string | null }).alert_type ?? null,
         poll: pollSummaries[p.id] ?? null,
+        votes: voteSummaries[p.id]?.score ?? 0,
+        user_vote: voteSummaries[p.id]?.myVote ?? 0,
       }));
       return NextResponse.json({ posts });
     }
@@ -148,7 +177,11 @@ export async function GET(request: Request) {
 
     const { data: fallbackData, error: fallbackError } = await fallbackQuery;
     if (!fallbackError && fallbackData) {
-      const helpful = await loadHelpfulSummaries(supabase, fallbackData.map((p) => p.id));
+      const ids = fallbackData.map((p) => p.id);
+      const [helpful, voteSummaries] = await Promise.all([
+        loadHelpfulSummaries(supabase, ids),
+        loadVoteSummaries(supabase, ids),
+      ]);
       return NextResponse.json({
         posts: fallbackData.map(
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -156,6 +189,8 @@ export async function GET(request: Request) {
             ...p,
             helpful_count: helpful[p.id]?.count ?? 0,
             helpful_marked: helpful[p.id]?.marked ?? false,
+            votes: voteSummaries[p.id]?.score ?? 0,
+            user_vote: voteSummaries[p.id]?.myVote ?? 0,
           }),
         ),
       });
@@ -170,7 +205,11 @@ export async function GET(request: Request) {
 
     const { data: basicData, error: basicError } = await basicQuery;
     if (!basicError && basicData) {
-      const helpful = await loadHelpfulSummaries(supabase, basicData.map((p) => p.id));
+      const ids = basicData.map((p) => p.id);
+      const [helpful, voteSummaries] = await Promise.all([
+        loadHelpfulSummaries(supabase, ids),
+        loadVoteSummaries(supabase, ids),
+      ]);
       return NextResponse.json({
         posts: basicData.map(
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -179,6 +218,8 @@ export async function GET(request: Request) {
             image_paths: [],
             helpful_count: helpful[p.id]?.count ?? 0,
             helpful_marked: helpful[p.id]?.marked ?? false,
+            votes: voteSummaries[p.id]?.score ?? 0,
+            user_vote: voteSummaries[p.id]?.myVote ?? 0,
           }),
         ),
       });

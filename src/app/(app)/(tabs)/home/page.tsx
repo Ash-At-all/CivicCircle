@@ -6,7 +6,7 @@ import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   MessageSquare,
-  ThumbsUp,
+  Heart,
   Plus,
   Image as ImageIcon,
   X,
@@ -225,7 +225,8 @@ function HomeContent() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [posts, setPosts] = useState<PersistedPost[]>([]);
   const [loading, setLoading] = useState(true);
-  const [votes, setVotes] = useState<Record<string, number>>({});
+  const [voteScores, setVoteScores] = useState<Record<string, number>>({});
+  const [myVotes, setMyVotes] = useState<Record<string, number>>({});
   const [helpful, setHelpful] = useState<Record<string, { count: number; marked: boolean }>>({});
   const [createPostOpen, setCreatePostOpen] = useState(false);
 
@@ -414,9 +415,14 @@ function HomeContent() {
       .then((data) => {
         if (!active) return;
         setPosts(data);
-        const voteMap: Record<string, number> = {};
-        for (const p of data) voteMap[p.id] = p.votes || 0;
-        setVotes(voteMap);
+        const scoreMap: Record<string, number> = {};
+        const mineMap: Record<string, number> = {};
+        for (const p of data) {
+          scoreMap[p.id] = p.votes || 0;
+          mineMap[p.id] = p.user_vote || 0;
+        }
+        setVoteScores(scoreMap);
+        setMyVotes(mineMap);
         const helpfulMap: Record<string, { count: number; marked: boolean }> = {};
         for (const p of data) {
           helpfulMap[p.id] = {
@@ -546,23 +552,41 @@ function HomeContent() {
     }
   }
 
+  const getLikeCount = (postId: string) => voteScores[postId] ?? 0;
+  const isLiked = (postId: string) => (myVotes[postId] ?? 0) > 0;
+
   async function handleUpvote(postId: string, e: React.MouseEvent) {
     e.stopPropagation();
     e.preventDefault();
-    const current = votes[postId] ?? 0;
-    const next = current > 0 ? 0 : 1;
-    setVotes((prev) => ({ ...prev, [postId]: next }));
+    const liked = isLiked(postId);
+    const currentScore = getLikeCount(postId);
+    const nextVote = liked ? 0 : 1;
+    const optimisticScore = Math.max(0, currentScore + (liked ? -1 : 1));
+
+    setMyVotes((prev) => ({ ...prev, [postId]: nextVote }));
+    setVoteScores((prev) => ({ ...prev, [postId]: optimisticScore }));
+
     try {
       const response = await fetch(`/api/posts/${encodeURIComponent(postId)}/votes`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ vote: next }),
+        body: JSON.stringify({ vote: nextVote }),
       });
       const data = (await response.json().catch(() => null)) as { score?: number; vote?: number } | null;
-      const nextScore = typeof data?.score === "number" ? data.score : next;
-      setVotes((prev) => ({ ...prev, [postId]: nextScore }));
+      if (response.ok && data) {
+        if (typeof data.score === "number") {
+          setVoteScores((prev) => ({ ...prev, [postId]: data.score as number }));
+        }
+        if (typeof data.vote === "number") {
+          setMyVotes((prev) => ({ ...prev, [postId]: data.vote as number }));
+        }
+      } else {
+        setMyVotes((prev) => ({ ...prev, [postId]: liked ? 1 : 0 }));
+        setVoteScores((prev) => ({ ...prev, [postId]: currentScore }));
+      }
     } catch {
-      // optimistic
+      setMyVotes((prev) => ({ ...prev, [postId]: liked ? 1 : 0 }));
+      setVoteScores((prev) => ({ ...prev, [postId]: currentScore }));
     }
   }
 
@@ -1301,12 +1325,14 @@ function HomeContent() {
                       type="button"
                       onClick={(e) => handleUpvote(post.id, e)}
                       className="action-pill gap-1.5"
-                      aria-label={`Like post, ${votes[post.id] ?? post.votes ?? 0} likes`}
+                      aria-label={`${isLiked(post.id) ? "Unlike" : "Like"} post, ${getLikeCount(post.id)} likes`}
                     >
-                      <ThumbsUp className="h-[18px] w-[18px] text-[var(--ash)]" strokeWidth={1.7} aria-hidden="true" />
-                      <span className="tabular-nums text-[13px] font-medium text-[var(--ink)]">
-                        {votes[post.id] ?? post.votes ?? 0}
-                      </span>
+                      <Heart
+                        className={`h-[18px] w-[18px] transition-colors ${isLiked(post.id) ? "fill-[#E11D48] text-[#E11D48]" : "fill-transparent text-[var(--ash)]"}`}
+                        strokeWidth={1.8}
+                        aria-hidden="true"
+                      />
+                      <span className="tabular-nums text-[13px] font-medium text-[var(--ink)]">{getLikeCount(post.id)}</span>
                     </button>
 
                     <HelpfulButton
