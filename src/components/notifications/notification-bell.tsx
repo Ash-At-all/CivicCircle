@@ -58,6 +58,8 @@ export function NotificationBell({ className = "" }: { className?: string }) {
   const activeRoomRef = useRef<string | null>(null);
   const roomMutedRef = useRef(false);
   const localeNameRef = useRef<string | null>(null);
+  const badgeRef = useRef(0);
+  const [tabHidden, setTabHidden] = useState(false);
   const [isDesktop, setIsDesktop] = useState(
     () => typeof window !== "undefined" && window.matchMedia("(min-width: 640px)").matches,
   );
@@ -305,6 +307,30 @@ export function NotificationBell({ className = "" }: { className?: string }) {
     };
   }, [hydrated, fetchDigest]);
 
+  // Tab title: when the tab is hidden and there is unread activity, prefix it
+  // with the unread count. Reset as soon as the tab is visible again.
+  useEffect(() => {
+    const onVisibility = () => setTabHidden(document.visibilityState === "hidden");
+    const onFocus = () => setTabHidden(false);
+    document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("focus", onFocus);
+    onVisibility();
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("focus", onFocus);
+    };
+  }, []);
+
+  useEffect(() => {
+    const base = document.title.replace(/^\([\d+]+\)\s*/, "");
+    const unread = badgeRef.current;
+    if (tabHidden && unread > 0) {
+      document.title = `(${unread > 9 ? "9+" : unread}) ${base}`;
+      return;
+    }
+    document.title = base;
+  }, [tabHidden]);
+
   function rememberSeen() {
     const stamp = new Date().toISOString();
     lastSeenRef.current = stamp;
@@ -374,6 +400,7 @@ export function NotificationBell({ className = "" }: { className?: string }) {
 
   const totalNew = digest.replies + digest.chatNew + liveIncoming;
   const badge = open ? 0 : totalNew;
+  badgeRef.current = badge;
   const BellIcon = enabled ? BellRing : Bell;
 
   return (
