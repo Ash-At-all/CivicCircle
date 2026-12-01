@@ -158,7 +158,7 @@ function HelpfulButton({
           aria-hidden="true"
         />
         {count > 0 ? (
-          <span className="tabular-nums text-[13px] font-medium">{count} helpful</span>
+          <span aria-live="polite" aria-atomic="true" className="tabular-nums text-[13px] font-medium">{count} helpful</span>
         ) : null}
       </button>
       {tipOpen ? (
@@ -1008,7 +1008,7 @@ function HomeContent() {
       <header className="sticky top-0 z-40 border-b border-[var(--hairline)] bg-[var(--canvas)]">
         <div className="flex items-center justify-between gap-2 px-4 py-3 pt-[max(env(safe-area-inset-top),12px)] sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
-            <Link href="/home" className="flex min-w-0 items-center gap-2.5" aria-label="CivicCircle home">
+            <Link href="/home" className="flex min-h-11 min-w-0 items-center gap-2.5" aria-label="CivicCircle home">
               <Image
                 src="/brand/logo.png"
                 alt=""
@@ -1221,7 +1221,7 @@ function HomeContent() {
                 <button
                   type="button"
                   onClick={() => setShowTour(true)}
-                  className="inline-flex min-h-6 items-center underline decoration-[rgba(157,184,164,0.5)] underline-offset-2 transition-colors hover:text-white"
+                  className="inline-flex min-h-11 items-center underline decoration-[rgba(157,184,164,0.5)] underline-offset-2 transition-colors hover:text-white"
                 >
                   How it works
                 </button>
@@ -1641,7 +1641,7 @@ function HomeContent() {
                         aria-hidden="true"
                       />
                       {getLikeCount(post.id) > 0 ? (
-                        <span className="tabular-nums text-[13px] font-medium text-[var(--ink)]">
+                        <span aria-live="polite" aria-atomic="true" className="tabular-nums text-[13px] font-medium text-[var(--ink)]">
                           {countLabel(getLikeCount(post.id), "like", "likes")}
                         </span>
                       ) : null}
@@ -1675,7 +1675,7 @@ function HomeContent() {
                     >
                       <MessageSquare className="h-[18px] w-[18px] text-[var(--ash)]" strokeWidth={1.7} aria-hidden="true" />
                       {(commentsByPost[post.id]?.length ?? post.comment_count ?? 0) > 0 ? (
-                        <span className="text-[13px] font-medium">
+                        <span aria-live="polite" aria-atomic="true" className="text-[13px] font-medium">
                           {countLabel(commentsByPost[post.id]?.length ?? post.comment_count ?? 0, "comment", "comments")}
                         </span>
                       ) : null}

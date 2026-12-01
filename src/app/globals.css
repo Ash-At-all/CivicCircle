@@ -1384,3 +1384,27 @@ textarea.field {
   color: var(--mute);
   background: rgba(18, 18, 18, 0.62);
 }
+
+/* ------------------------------------------------------------------ */
+/*  Touch targets (mobile)                                            */
+/* ------------------------------------------------------------------ */
+@media (max-width: 767px) {
+  .btn,
+  .action-pill,
+  .topic-chip,
+  .home-chip,
+  .field,
+  .home-ask-input {
+    min-height: 44px;
+  }
+
+  .btn-icon,
+  .home-ask-send {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .home-hero-actions .btn {
+    min-height: 44px;
+  }
+}
