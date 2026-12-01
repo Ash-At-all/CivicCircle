@@ -32,6 +32,9 @@ import type { HighlightsResponse } from "@/features/highlights/types";
 import { postsRepo, type PersistedPost } from "@/features/posts/actions";
 import type { PollResult } from "@/features/posts/types";
 import { processImage } from "@/lib/client-image";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import type { Session } from "@supabase/supabase-js";
+import { ToastViewport, useToast } from "@/components/ui/toast";
 
 type CitySlug = typeof CITIES[number]["slug"];
 
@@ -274,6 +277,8 @@ function HomeContent() {
   const [commentLoading, setCommentLoading] = useState<Record<string, boolean>>({});
   const [commentPosting, setCommentPosting] = useState<Record<string, boolean>>({});
   const [createPostOpen, setCreatePostOpen] = useState(false);
+  const { toast, showToast, dismiss } = useToast();
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
 
   const [postTitle, setPostTitle] = useState("");
   const [postBody, setPostBody] = useState("");
@@ -346,6 +351,25 @@ function HomeContent() {
   useEffect(() => {
     helpfulRef.current = helpful;
   }, [helpful]);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      const id = window.setTimeout(() => setSignedIn(false), 0);
+      return () => window.clearTimeout(id);
+    }
+    let active = true;
+    void supabase.auth.getSession().then(({ data }: { data: { session: Session | null } }) => {
+      if (active) setSignedIn(Boolean(data.session?.user));
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event: string, session: Session | null) => {
+      setSignedIn(Boolean(session?.user));
+    });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     voteRef.current = voteScores;
@@ -638,6 +662,10 @@ function HomeContent() {
   async function handleUpvote(postId: string, e: React.MouseEvent) {
     e.stopPropagation();
     e.preventDefault();
+    if (signedIn === false) {
+      showToast("Sign in to like");
+      return;
+    }
     const liked = isLiked(postId);
     const currentScore = getLikeCount(postId);
     const nextVote = liked ? 0 : 1;
@@ -671,6 +699,10 @@ function HomeContent() {
   }
 
   async function handleHelpful(postId: string) {
+    if (signedIn === false) {
+      showToast("Sign in to mark helpful");
+      return;
+    }
     const current = helpful[postId] ?? { count: 0, marked: false };
     const optimistic = {
       count: Math.max(0, current.count + (current.marked ? -1 : 1)),
@@ -725,6 +757,10 @@ function HomeContent() {
   }
 
   async function submitComment(postId: string) {
+    if (signedIn === false) {
+      showToast("Sign in to comment");
+      return;
+    }
     const body = (commentDrafts[postId] ?? "").trim();
     if (!body) return;
     setCommentPosting((prev) => ({ ...prev, [postId]: true }));
@@ -1916,6 +1952,7 @@ function HomeContent() {
           </div>
         </div>
       ) : null}
+      <ToastViewport toast={toast} onDismiss={dismiss} />
     </div>
   );
 }
