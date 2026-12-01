@@ -258,13 +258,13 @@ export function NotificationBell({ className = "" }: { className?: string }) {
           if (row.deleted_at) return;
           if (String(row.author_id ?? "") === viewerId) return;
 
-          setLiveIncoming((count) => count + 1);
-
-          // In-app toast: only when the user is not reading this room and the
-          // room alerts are not muted. Area name + generic text only — never
-          // the sender, message body, or exact coordinates.
+          // In-app toast + badge: only when the user is not reading this room
+          // and the room alerts are not muted. Area name + generic text only —
+          // never the sender, message body, or exact coordinates.
           if (activeRoomRef.current === "locality") return;
           if (roomMutedRef.current) return;
+
+          setLiveIncoming((count) => count + 1);
           showAreaToast(`${localeNameRef.current ?? "Your area"} mein naya message`);
 
           if (

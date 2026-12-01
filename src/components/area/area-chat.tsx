@@ -751,7 +751,7 @@ export function AreaChat({
           disabled={busyAction === "mute"}
           aria-pressed={room.muted}
         >
-          {room.muted ? "Unmute room" : "Mute room"}
+          {room.muted ? "Unmute alerts" : "Mute alerts"}
         </button>
       </div>
 
@@ -993,10 +993,10 @@ export function AreaChat({
 
       {room.muted ? (
         <p className="mt-2 text-[12px] tracking-[0.3px] text-[var(--mute)]">
-          This room is muted. Unmute it to send messages.
+          Alerts muted for this room.
         </p>
-      ) : (
-        <form
+      ) : null}
+      <form
           className="mt-2 rounded-[var(--radius-lg)] border border-[var(--hairline)] bg-[var(--surface)] p-1.5"
           onSubmit={(e) => {
             e.preventDefault();
@@ -1086,7 +1086,6 @@ export function AreaChat({
             </button>
           </div>
         </form>
-      )}
 
       <div className="mt-2 flex flex-wrap gap-3 text-[11px] tracking-[0.3px] text-[var(--ash)]">
         <button

@@ -72,6 +72,17 @@ Use on a migrated Supabase environment with required env vars configured. Record
 - [ ] Core existing flows (home/posts/chat/profile as applicable) still load without D6 regressions
 - [ ] No console errors indicating broken assets/API contracts in tested flows
 
+## 11. Area chat notifications (this release)
+- [ ] Bell badge updates in real time via Supabase `messages` INSERT subscription (no 60s polling; digest fetched once on load/visibility)
+- [ ] Badge increments on new area message from another user; own messages are not counted; deleted messages are not counted
+- [ ] Badge works without the OS notification permission (alerts off still shows badge/toast)
+- [ ] In-app toast shows for a new area message when the user is not reading the room: `<Area> mein naya message`; no sender/message body
+- [ ] Toast auto-hides after 4s and is dismissible; no toast when the room is open or muted
+- [ ] Tab title shows `(N) CivicCircle` when the tab is hidden with unread; resets on focus/visibility
+- [ ] Mute now means “alerts muted for this room” (posting stays allowed); composer stays enabled, mute label/copy updated
+- [ ] Muted room does not raise badge or toast
+- [ ] Unmute re-enables badge/toast counting
+
 ## 10. Home feed UX (this release)
 - [ ] Bottom nav and desktop sidebar both call the map tab **Nearby** and it opens `/nearby`
 - [ ] Each post shows its comment count (`2 comments`); zero counts render the icon only
