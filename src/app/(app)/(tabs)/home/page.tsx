@@ -73,6 +73,14 @@ function countLabel(count: number, singular: string, plural: string) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
+const TAG_BY_TOPIC: Record<string, PostTag> = {
+  ask: "Question",
+  food: "Food",
+  jobs: "Jobs",
+  housing: "Rent",
+  events: "Events",
+};
+
 function relativeTime(createdAt: string) {
   const d = new Date(createdAt);
   const now = new Date();
@@ -342,12 +350,15 @@ function HomeContent() {
     if (composeParam !== "1") return;
     // Defer the state update so the effect body stays free of synchronous
     // cascading renders (same pattern as the topic-sync effect above).
-    window.setTimeout(() => setCreatePostOpen(true), 0);
+    window.setTimeout(() => {
+      setSelectedTag(TAG_BY_TOPIC[activeTopic] ?? "General");
+      setCreatePostOpen(true);
+    }, 0);
     const params = new URLSearchParams(searchParams.toString());
     params.delete("compose");
     const qs = params.toString();
     router.replace(qs ? `/home?${qs}` : "/home", { scroll: false });
-  }, [composeParam, router, searchParams]);
+  }, [composeParam, router, searchParams, activeTopic]);
 
   useEffect(() => {
     helpfulRef.current = helpful;
@@ -464,7 +475,12 @@ function HomeContent() {
     return seededShuffle(MOHAALLA_PROMPTS, daySeed(new Date()));
   }, [heroReady]);
 
-  function startPromptPost(prompt: string) {
+  function openComposer(tag?: PostTag) {
+    setSelectedTag(tag ?? TAG_BY_TOPIC[activeTopic] ?? "General");
+    setCreatePostOpen(true);
+  }
+
+  function startPromptPost(prompt: string, tag?: PostTag) {
     setErrorMsg(null);
     const onboarded = typeof window !== "undefined" ? localStorage.getItem("civiccircle-onboarded") === "true" : false;
     const ageVerified = typeof window !== "undefined" ? localStorage.getItem("civiccircle-age-verified") === "true" : false;
@@ -474,6 +490,7 @@ function HomeContent() {
     }
     setPostTitle(prompt);
     setPostBody("");
+    setSelectedTag(tag ?? TAG_BY_TOPIC[activeTopic] ?? "General");
     setCreatePostOpen(true);
   }
 
@@ -482,7 +499,7 @@ function HomeContent() {
     const question = quickAsk.trim();
     if (!question) return;
     setQuickAsk("");
-    startPromptPost(question);
+    startPromptPost(question, "Question");
   }
 
   useEffect(() => {
@@ -1194,7 +1211,7 @@ function HomeContent() {
               <div className="relative z-10 flex h-full flex-col">
                 <button
                   type="button"
-                  onClick={() => setCreatePostOpen(true)}
+                  onClick={() => openComposer()}
                   aria-label="Post to Mohalla"
                   className="home-fab"
                 >
@@ -1207,7 +1224,7 @@ function HomeContent() {
                 <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
                   <button
                     type="button"
-                    onClick={() => setCreatePostOpen(true)}
+                    onClick={() => openComposer("Question")}
                     className="home-chip"
                     style={{
                       background: "rgba(29,185,84,0.2)",
@@ -1219,7 +1236,7 @@ function HomeContent() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCreatePostOpen(true)}
+                    onClick={() => openComposer("General")}
                     className="home-chip"
                   >
                     Give Update
@@ -1449,7 +1466,7 @@ function HomeContent() {
                   </button>
                 ) : null}
                 <button
-                  onClick={() => setCreatePostOpen(true)}
+                  onClick={() => openComposer()}
                   className="btn btn-primary"
                 >
                   <Plus className="h-4 w-4" strokeWidth={2} />
@@ -1817,6 +1834,29 @@ function HomeContent() {
                   required
                   className="field"
                 />
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-label">Preview</p>
+                <div className="rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--surface-elevated)] p-3">
+                  <div className="flex items-center gap-2.5">
+                    <DefaultAvatar name="Anonymous" size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-medium text-[var(--ink)]">Anonymous</p>
+                      <p className="truncate text-[12px] text-[var(--mute)]">{activeTopicName}</p>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-[var(--ash)]">
+                    <span className="tag-chip">{selectedTag}</span>
+                    <span>Just now</span>
+                  </div>
+                  <h3 className="mt-2 font-display text-[19px] leading-[1.2] text-[var(--ink)]">
+                    {postTitle.trim() || "Your title will appear here"}
+                  </h3>
+                  <p className="mt-1 line-clamp-3 text-[13px] leading-relaxed text-[var(--body-text)]">
+                    {postBody.trim() || "Add a few details so neighbours know what you need."}
+                  </p>
+                </div>
               </div>
 
               <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--surface-elevated)] p-3">
