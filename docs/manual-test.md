@@ -60,6 +60,8 @@ Use on a migrated Supabase environment with required env vars configured. Record
 - [ ] `/nearby` usable on mobile viewport (map, bottom sheet, tabs, composer)
 - [ ] Keyboard focus/labels for primary controls and dialogs
 - [ ] Color/contrast and text remain readable in dark UI
+- [ ] At 390px, tappable controls are at least 44px tall (home, nearby, forms, dialogs)
+- [ ] Like/helpful/comment counts update inside polite live regions
 
 ## 8. Performance (point-in-time)
 - [ ] Run Lighthouse mobile on `/nearby` (production build/server): record Performance, Accessibility, Best Practices, SEO and note environment/throttling
@@ -68,3 +70,18 @@ Use on a migrated Supabase environment with required env vars configured. Record
 ## 9. Regression smoke
 - [ ] Core existing flows (home/posts/chat/profile as applicable) still load without D6 regressions
 - [ ] No console errors indicating broken assets/API contracts in tested flows
+
+## 10. Home feed UX (this release)
+- [ ] Bottom nav and desktop sidebar both call the map tab **Nearby** and it opens `/nearby`
+- [ ] Each post shows its comment count (`2 comments`); zero counts render the icon only
+- [ ] Like, Helpful, and comment buttons label their counts and hide the label at zero
+- [ ] Helpful shows its explanation on hover (desktop) and on tap (mobile)
+- [ ] Signed out, tapping Like, Helpful, or sending a comment shows a `Sign in to …` toast and sends no request
+- [ ] Like and Helpful update immediately (optimistic) and roll back with a Retry toast if the request fails
+- [ ] Comments show skeleton rows while loading, an inline error with **Retry** on failure, and the page keeps its scroll position after posting
+- [ ] A failed create post shows the error with **Retry**
+- [ ] Compose pre-selects the board tag (Food & Dining → Food, Ask CivicCircle → Question) and **Ask Question** selects Question
+- [ ] Compose shows a live **Preview** of the draft post
+- [ ] An empty board shows `No posts in <Board> yet` with **Create post** and a secondary **See General** / **Explore nearby** action
+- [ ] Post header shows the post's area and a granular time (`Just now`, `26m ago`, `3h ago`, `Yesterday`, `4d ago`)
+- [ ] First visit shows the **How CivicCircle works** card; **Got it**/close hides it and stores `civiccircle-tour-seen=true`; **How it works** in the hero reopens it
