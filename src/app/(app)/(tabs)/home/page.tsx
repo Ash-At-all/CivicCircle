@@ -1047,7 +1047,7 @@ function HomeContent() {
                 </a>
                 <Link href="/nearby" className="btn btn-tertiary">
                   <MapPin className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
-                  Map &amp; Shops
+                  Nearby
                 </Link>
               </div>
 
@@ -1132,10 +1132,10 @@ function HomeContent() {
                   <Store className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
                 </span>
                 <p className="mt-2.5 text-[13px] font-semibold leading-tight text-white">
-                  Find Nearby Shops &amp; Help
+                  Nearby
                 </p>
                 <p className="mt-0.5 text-[11px] leading-snug text-[#f0dcc0]">
-                  Mandis, local vendors, doctors &amp; reviews
+                  Shops, vendors, doctors &amp; reviews
                 </p>
               </div>
             </Link>

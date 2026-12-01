@@ -6,7 +6,7 @@ import { Home, Compass, Plus, MessageSquare, User } from "lucide-react";
 
 const ITEMS = [
   { href: "/home", label: "Home", icon: Home },
-  { href: "/discovery", label: "Map & Explore", icon: Compass },
+  { href: "/nearby", label: "Nearby", icon: Compass },
   { href: "/chat/general", label: "Chats", icon: MessageSquare },
   { href: "/profile", label: "Profile", icon: User },
 ] as const;
