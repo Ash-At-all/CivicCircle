@@ -53,6 +53,11 @@ export function NotificationBell({ className = "" }: { className?: string }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const enabledRef = useRef(false);
+  const [toastText, setToastText] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const activeRoomRef = useRef<string | null>(null);
+  const roomMutedRef = useRef(false);
+  const localeNameRef = useRef<string | null>(null);
   const [isDesktop, setIsDesktop] = useState(
     () => typeof window !== "undefined" && window.matchMedia("(min-width: 640px)").matches,
   );
@@ -130,6 +135,44 @@ export function NotificationBell({ className = "" }: { className?: string }) {
     enabledRef.current = enabled;
   }, [enabled]);
 
+  useEffect(() => {
+    const onRoom = (event: Event) => {
+      const detail = (event as CustomEvent<{ scope: string | null }>).detail;
+      activeRoomRef.current = detail?.scope ?? null;
+    };
+    const onMute = (event: Event) => {
+      const detail = (event as CustomEvent<{ scope: string; muted: boolean }>).detail;
+      if (detail?.scope === "locality") roomMutedRef.current = Boolean(detail.muted);
+    };
+    window.addEventListener("civiccircle:area-room", onRoom);
+    window.addEventListener("civiccircle:area-mute", onMute);
+    return () => {
+      window.removeEventListener("civiccircle:area-room", onRoom);
+      window.removeEventListener("civiccircle:area-mute", onMute);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const dismissAreaToast = useCallback(() => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = null;
+    setToastText(null);
+  }, []);
+
+  const showAreaToast = useCallback((text: string) => {
+    setToastText(text);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setToastText(null);
+    }, 4000);
+  }, []);
+
   const fetchDigest = useCallback(async () => {
     if (!hydrated) return;
     setFetching(true);
@@ -163,6 +206,7 @@ export function NotificationBell({ className = "" }: { className?: string }) {
       setDigest(next);
       setLiveIncoming(0);
       serverTimeRef.current = next.serverTime;
+      localeNameRef.current = next.localityName;
       setStatus(next.authRequired ? "Alerts need an active session. Reload the page and try again." : null);
     } catch {
       setStatus("Could not check activity right now. We will try again shortly.");
@@ -180,6 +224,18 @@ export function NotificationBell({ className = "" }: { className?: string }) {
     if (!hydrated || !localityAreaId || !viewerId) return;
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
+
+    void (async () => {
+      try {
+        const muteRes = await fetch("/api/area/mute", { cache: "no-store" });
+        const muteJson = (await muteRes.json().catch(() => null)) as
+          | { muted?: Record<string, boolean> }
+          | null;
+        roomMutedRef.current = Boolean(muteJson?.muted?.locality);
+      } catch {
+        // Alerts default to unmuted when the mute state cannot be read.
+      }
+    })();
 
     const channel = supabase
       .channel(`area-alerts-${localityAreaId}`)
@@ -201,6 +257,13 @@ export function NotificationBell({ className = "" }: { className?: string }) {
           if (String(row.author_id ?? "") === viewerId) return;
 
           setLiveIncoming((count) => count + 1);
+
+          // In-app toast: only when the user is not reading this room and the
+          // room alerts are not muted. Area name + generic text only — never
+          // the sender, message body, or exact coordinates.
+          if (activeRoomRef.current === "locality") return;
+          if (roomMutedRef.current) return;
+          showAreaToast(`${localeNameRef.current ?? "Your area"} mein naya message`);
 
           if (
             enabledRef.current &&
@@ -225,7 +288,7 @@ export function NotificationBell({ className = "" }: { className?: string }) {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [hydrated, localityAreaId, viewerId]);
+  }, [hydrated, localityAreaId, viewerId, showAreaToast]);
 
   // One fetch on load and one when the tab becomes visible again. No periodic
   // polling: area chat updates arrive through the realtime subscription above.
@@ -330,6 +393,25 @@ export function NotificationBell({ className = "" }: { className?: string }) {
           </span>
         ) : null}
       </button>
+
+      {toastText ? (
+        <div
+          role="status"
+          className="pointer-events-auto fixed bottom-[calc(96px+env(safe-area-inset-bottom))] left-1/2 z-[70 w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--surface-elevated)] px-3 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.35)]"
+        >
+          <div className="flex items-center gap-3">
+            <p className="min-w-0 flex-1 text-[13px] leading-snug text-[var(--ink)]">{toastText}</p>
+            <button
+              type="button"
+              onClick={dismissAreaToast}
+              aria-label="Dismiss area chat alert"
+              className="flex h-8 w-8 flex-none items-center justify-center rounded-full text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+            >
+              <X className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {open && typeof document !== "undefined" && (!isDesktop || desktopPos)
         ? createPortal(

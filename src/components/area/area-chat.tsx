@@ -371,6 +371,12 @@ export function AreaChat({
 
   useEffect(() => {
     onSheetActive();
+    // Broadcasts the room the user is actually reading so notification alerts
+    // (badge/toast/title) know when to stay quiet.
+    window.dispatchEvent(new CustomEvent("civiccircle:area-room", { detail: { scope } }));
+    return () => {
+      window.dispatchEvent(new CustomEvent("civiccircle:area-room", { detail: { scope: null } }));
+    };
   }, [onSheetActive, scope]);
 
   useEffect(() => {
@@ -636,6 +642,9 @@ export function AreaChat({
         return;
       }
       updateRoom(scope, (s) => ({ ...s, muted: !s.muted, notice: null }));
+      window.dispatchEvent(
+        new CustomEvent("civiccircle:area-mute", { detail: { scope, muted: !room.muted } }),
+      );
     } finally {
       setBusyAction(null);
     }
