@@ -275,6 +275,7 @@ function HomeContent() {
   const [commentsByPost, setCommentsByPost] = useState<Record<string, Array<{ id: string; author: string; author_username?: string | null; body: string; created_at: string; replies: unknown[] }>>>({});
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [commentLoading, setCommentLoading] = useState<Record<string, boolean>>({});
+  const [commentErrors, setCommentErrors] = useState<Record<string, string>>({});
   const [commentPosting, setCommentPosting] = useState<Record<string, boolean>>({});
   const [createPostOpen, setCreatePostOpen] = useState(false);
   const { toast, showToast, dismiss } = useToast();
@@ -659,9 +660,9 @@ function HomeContent() {
   const getLikeCount = (postId: string) => voteScores[postId] ?? 0;
   const isLiked = (postId: string) => (myVotes[postId] ?? 0) > 0;
 
-  async function handleUpvote(postId: string, e: React.MouseEvent) {
-    e.stopPropagation();
-    e.preventDefault();
+  async function handleUpvote(postId: string, e?: React.MouseEvent) {
+    e?.stopPropagation();
+    e?.preventDefault();
     if (signedIn === false) {
       showToast("Sign in to like");
       return;
@@ -688,13 +689,24 @@ function HomeContent() {
         if (typeof data.vote === "number") {
           setMyVotes((prev) => ({ ...prev, [postId]: data.vote as number }));
         }
+        showToast(liked ? "Removed" : "Liked");
       } else {
         setMyVotes((prev) => ({ ...prev, [postId]: liked ? 1 : 0 }));
         setVoteScores((prev) => ({ ...prev, [postId]: currentScore }));
+        showToast("Could not save your like.", {
+          tone: "error",
+          actionLabel: "Retry",
+          onAction: () => void handleUpvote(postId),
+        });
       }
     } catch {
       setMyVotes((prev) => ({ ...prev, [postId]: liked ? 1 : 0 }));
       setVoteScores((prev) => ({ ...prev, [postId]: currentScore }));
+      showToast("Could not save your like.", {
+        tone: "error",
+        actionLabel: "Retry",
+        onAction: () => void handleUpvote(postId),
+      });
     }
   }
 
@@ -730,6 +742,7 @@ function HomeContent() {
       setPosts((prev) =>
         prev.map((p) => (p.id === postId ? { ...p, helpful_count: next.count, helpful_marked: next.marked } : p)),
       );
+      showToast(next.marked ? "Marked helpful" : "Removed");
     } catch {
       setHelpful((prev) => ({ ...prev, [postId]: current }));
       setPosts((prev) =>
@@ -737,6 +750,32 @@ function HomeContent() {
           p.id === postId ? { ...p, helpful_count: current.count, helpful_marked: current.marked } : p,
         ),
       );
+      showToast("Could not save your helpful mark.", {
+        tone: "error",
+        actionLabel: "Retry",
+        onAction: () => void handleHelpful(postId),
+      });
+    }
+  }
+
+  async function loadComments(postId: string) {
+    setCommentLoading((prev) => ({ ...prev, [postId]: true }));
+    setCommentErrors((prev) => ({ ...prev, [postId]: "" }));
+    try {
+      const res = await fetch(`/api/posts/${encodeURIComponent(postId)}/comments`, { cache: "no-store" });
+      const json = (await res.json().catch(() => ({}))) as {
+        comments?: Array<{ id: string; author: string; author_username?: string | null; body: string; created_at: string; replies?: unknown[] }>;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(json.error || "Could not load comments.");
+      setCommentsByPost((prev) => ({ ...prev, [postId]: (json.comments ?? []).map((c) => ({ ...c, replies: c.replies ?? [] })) }));
+    } catch (err) {
+      setCommentErrors((prev) => ({
+        ...prev,
+        [postId]: err instanceof Error ? err.message : "Could not load comments.",
+      }));
+    } finally {
+      setCommentLoading((prev) => ({ ...prev, [postId]: false }));
     }
   }
 
@@ -744,16 +783,7 @@ function HomeContent() {
     const nextOpen = !expandedComments[postId];
     setExpandedComments((prev) => ({ ...prev, [postId]: nextOpen }));
     if (!nextOpen || commentsByPost[postId]) return;
-    setCommentLoading((prev) => ({ ...prev, [postId]: true }));
-    try {
-      const res = await fetch(`/api/posts/${encodeURIComponent(postId)}/comments`, { cache: "no-store" });
-      const json = (await res.json().catch(() => ({}))) as { comments?: Array<{ id: string; author: string; author_username?: string | null; body: string; created_at: string; replies?: unknown[] }> };
-      if (res.ok) {
-        setCommentsByPost((prev) => ({ ...prev, [postId]: (json.comments ?? []).map((c) => ({ ...c, replies: c.replies ?? [] })) }));
-      }
-    } finally {
-      setCommentLoading((prev) => ({ ...prev, [postId]: false }));
-    }
+    await loadComments(postId);
   }
 
   async function submitComment(postId: string) {
@@ -763,6 +793,7 @@ function HomeContent() {
     }
     const body = (commentDrafts[postId] ?? "").trim();
     if (!body) return;
+    const scrollY = window.scrollY;
     setCommentPosting((prev) => ({ ...prev, [postId]: true }));
     try {
       const res = await fetch(`/api/posts/${encodeURIComponent(postId)}/comments`, {
@@ -775,9 +806,14 @@ function HomeContent() {
       if (json.comment) {
         setCommentsByPost((prev) => ({ ...prev, [postId]: [...(prev[postId] ?? []), { ...json.comment!, replies: json.comment!.replies ?? [] }] }));
         setCommentDrafts((prev) => ({ ...prev, [postId]: "" }));
+        window.requestAnimationFrame(() => {
+          if (Math.abs(window.scrollY - scrollY) > 4) {
+            window.scrollTo(0, scrollY);
+          }
+        });
       }
-    } catch {
-      // keep draft; no hard crash
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not post comment.", { tone: "error" });
     } finally {
       setCommentPosting((prev) => ({ ...prev, [postId]: false }));
     }
@@ -850,8 +886,8 @@ function HomeContent() {
     }
   }
 
-  async function handleCreatePost(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleCreatePost(e?: React.FormEvent) {
+    e?.preventDefault();
     const trimmedOptions = pollOptions.map((o) => o.trim()).filter((o) => o.length > 0);
     if (pollEnabled && (pollQuestion.trim().length === 0 || trimmedOptions.length < 2)) return;
     if (!postTitle.trim() || !postBody.trim()) return;
@@ -1566,9 +1602,30 @@ function HomeContent() {
                     <div className="border-t border-[var(--hairline)] px-4 py-3">
                       <p className="text-[12px] font-medium text-[var(--mute)]">Comments</p>
                       {commentLoading[post.id] ? (
-                        <p className="mt-2 text-[13px] text-[var(--ash)]">Loading comments...</p>
+                        <div className="mt-2 space-y-2" role="status" aria-label="Loading comments">
+                          {[0, 1, 2].map((row) => (
+                            <div
+                              key={row}
+                              className="animate-pulse rounded-[12px] bg-[var(--surface-elevated)] px-3 py-2"
+                            >
+                              <div className="h-2.5 w-24 rounded bg-[var(--stone)]" />
+                              <div className="mt-2 h-2.5 w-full rounded bg-[var(--stone)]" />
+                            </div>
+                          ))}
+                        </div>
+                      ) : commentErrors[post.id] ? (
+                        <div className="mt-2 text-[13px] text-[var(--accent-red)]">
+                          <p>{commentErrors[post.id]}</p>
+                          <button
+                            type="button"
+                            onClick={() => void loadComments(post.id)}
+                            className="mt-1 font-semibold text-[var(--accent)]"
+                          >
+                            Retry
+                          </button>
+                        </div>
                       ) : (commentsByPost[post.id] ?? []).length === 0 ? (
-                        <p className="mt-2 text-[13px] text-[var(--ash)]">No comments yet. Start the conversation.</p>
+                        <p className="mt-2 text-[13px] text-[var(--ash)]">No comments yet. Start the discussion.</p>
                       ) : (
                         <div className="mt-2 space-y-2">
                           {(commentsByPost[post.id] ?? []).map((comment) => (
@@ -1652,7 +1709,15 @@ function HomeContent() {
                 className="mt-4 rounded-[var(--radius-md)] border border-[rgba(217,106,96,0.28)] bg-[var(--accent-red-soft)] p-3 text-[13px] text-[var(--accent-red)]"
                 role="alert"
               >
-                {errorMsg}
+                <p>{errorMsg}</p>
+                <button
+                  type="button"
+                  onClick={() => void handleCreatePost()}
+                  disabled={posting}
+                  className="mt-2 min-h-9 rounded-full border border-[rgba(217,106,96,0.4)] px-3 text-[12px] font-semibold text-[var(--accent-red)] disabled:opacity-60"
+                >
+                  {posting ? "Retrying..." : "Retry"}
+                </button>
               </div>
             )}
 
