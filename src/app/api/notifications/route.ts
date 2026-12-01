@@ -20,6 +20,8 @@ function emptyPayload(serverTime: string, authRequired = false) {
     authRequired,
     replies: { new: 0 },
     chat: { new: 0, recent: 0, busy: false, localityName: null as string | null },
+    areaIds: null as { locality: string; ward: string; city: string } | null,
+    viewerId: null as string | null,
     serverTime,
   };
 }
@@ -59,9 +61,11 @@ export async function GET(request: Request) {
     }
 
     let chat = { new: 0, recent: 0, busy: false, localityName: null as string | null };
+    let areaIds: { locality: string; ward: string; city: string } | null = null;
 
     const ownArea = await loadOwnAreas(supabase, userId);
     if (ownArea.ok) {
+      areaIds = ownArea.areaIds;
       const [chatNewResult, chatRecentResult, areaResult] = await Promise.all([
         supabase
           .from("messages")
@@ -92,6 +96,8 @@ export async function GET(request: Request) {
       authRequired: false,
       replies: { new: replyCount },
       chat,
+      areaIds,
+      viewerId: userId,
       serverTime,
     });
   } catch (error) {

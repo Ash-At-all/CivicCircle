@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Bell, BellRing, CheckCheck, MapPin, MessageSquare, ShieldCheck, X } from "lucide-react";
+import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
+type AreaIds = { locality: string; ward: string; city: string };
 
 type Digest = {
   authRequired: boolean;
@@ -11,6 +15,8 @@ type Digest = {
   chatRecent: number;
   chatBusy: boolean;
   localityName: string | null;
+  areaIds: AreaIds | null;
+  viewerId: string | null;
   serverTime: string | null;
 };
 
@@ -21,12 +27,13 @@ const EMPTY_DIGEST: Digest = {
   chatRecent: 0,
   chatBusy: false,
   localityName: null,
+  areaIds: null,
+  viewerId: null,
   serverTime: null,
 };
 
 const ENABLED_KEY = "civiccircle-notify-enabled";
 const SEEN_KEY = "civiccircle-notify-seen";
-const POLL_MS = 60000;
 
 export function NotificationBell({ className = "" }: { className?: string }) {
   const [open, setOpen] = useState(false);
@@ -35,7 +42,7 @@ export function NotificationBell({ className = "" }: { className?: string }) {
   const [supported, setSupported] = useState(true);
   const [permission, setPermission] = useState<NotificationPermission>("default");
   const [digest, setDigest] = useState<Digest>(EMPTY_DIGEST);
-  const [unseen, setUnseen] = useState(0);
+  const [liveIncoming, setLiveIncoming] = useState(0);
   const [status, setStatus] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,6 +51,8 @@ export function NotificationBell({ className = "" }: { className?: string }) {
   const lastSeenRef = useRef<string | null>(null);
   const serverTimeRef = useRef<string | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const seenIdsRef = useRef<Set<string>>(new Set());
+  const enabledRef = useRef(false);
   const [isDesktop, setIsDesktop] = useState(
     () => typeof window !== "undefined" && window.matchMedia("(min-width: 640px)").matches,
   );
@@ -117,113 +126,132 @@ export function NotificationBell({ className = "" }: { className?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const fetchDigest = useCallback(
-    async (options?: { notify?: boolean }) => {
-      if (!hydrated) return;
-      setFetching(true);
-      try {
-        const since =
-          lastSeenRef.current ?? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-        const res = await fetch(`/api/notifications?since=${encodeURIComponent(since)}`, {
-          cache: "no-store",
-        });
-        if (!res.ok) throw new Error("Could not check activity.");
-        const json = (await res.json()) as {
-          authRequired?: boolean;
-          replies?: { new?: number };
-          chat?: { new?: number; recent?: number; busy?: boolean; localityName?: string | null };
-          serverTime?: string;
-        };
+  useEffect(() => {
+    enabledRef.current = enabled;
+  }, [enabled]);
 
-        const next: Digest = {
-          authRequired: Boolean(json.authRequired),
-          replies: json.replies?.new ?? 0,
-          chatNew: json.chat?.new ?? 0,
-          chatRecent: json.chat?.recent ?? 0,
-          chatBusy: Boolean(json.chat?.busy),
-          localityName: json.chat?.localityName ?? null,
-          serverTime: json.serverTime ?? null,
-        };
-        setDigest(next);
-        serverTimeRef.current = next.serverTime;
-        setStatus(next.authRequired ? "Alerts need an active session. Reload the page and try again." : null);
+  const fetchDigest = useCallback(async () => {
+    if (!hydrated) return;
+    setFetching(true);
+    try {
+      const since =
+        lastSeenRef.current ?? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const res = await fetch(`/api/notifications?since=${encodeURIComponent(since)}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error("Could not check activity.");
+      const json = (await res.json()) as {
+        authRequired?: boolean;
+        replies?: { new?: number };
+        chat?: { new?: number; recent?: number; busy?: boolean; localityName?: string | null };
+        areaIds?: AreaIds | null;
+        viewerId?: string | null;
+        serverTime?: string;
+      };
 
-        const totalNew = next.replies + next.chatNew;
-        if (!openRef.current) setUnseen(totalNew);
+      const next: Digest = {
+        authRequired: Boolean(json.authRequired),
+        replies: json.replies?.new ?? 0,
+        chatNew: json.chat?.new ?? 0,
+        chatRecent: json.chat?.recent ?? 0,
+        chatBusy: Boolean(json.chat?.busy),
+        localityName: json.chat?.localityName ?? null,
+        areaIds: json.areaIds ?? null,
+        viewerId: json.viewerId ?? null,
+        serverTime: json.serverTime ?? null,
+      };
+      setDigest(next);
+      setLiveIncoming(0);
+      serverTimeRef.current = next.serverTime;
+      setStatus(next.authRequired ? "Alerts need an active session. Reload the page and try again." : null);
+    } catch {
+      setStatus("Could not check activity right now. We will try again shortly.");
+    } finally {
+      setFetching(false);
+    }
+  }, [hydrated]);
 
-        if (
-          options?.notify &&
-          totalNew > 0 &&
-          typeof document !== "undefined" &&
-          document.visibilityState === "hidden" &&
-          typeof Notification !== "undefined" &&
-          Notification.permission === "granted"
-        ) {
-          const parts: string[] = [];
-          if (next.replies > 0) {
-            parts.push(`${next.replies} new ${next.replies === 1 ? "reply" : "replies"} on your posts`);
-          }
-          if (next.chatNew > 0) {
-            parts.push(`${next.chatNew} new area chat ${next.chatNew === 1 ? "message" : "messages"}`);
-          }
-          try {
-            new Notification("CivicCircle", {
-              body: parts.join(". "),
-              icon: "/icons/icon-192.png",
-              tag: "civiccircle-activity",
-            });
-            // Avoid re-alerting the same activity on the next poll.
-            const stamp = next.serverTime;
-            if (stamp) {
-              lastSeenRef.current = stamp;
-              try {
-                window.localStorage.setItem(SEEN_KEY, stamp);
-              } catch {
-                // Storage can be unavailable in private modes.
-              }
-            }
-          } catch {
-            // Some browsers block page-created notifications.
-          }
-        }
-      } catch {
-        setStatus("Could not check activity right now. We will try again shortly.");
-      } finally {
-        setFetching(false);
-      }
-    },
-    [hydrated],
-  );
+  // Realtime area-chat badge. This runs regardless of the notification
+  // permission, so the bell still counts new messages without OS alerts.
+  const localityAreaId = digest.areaIds?.locality ?? null;
+  const viewerId = digest.viewerId;
 
   useEffect(() => {
-    if (!enabled || !hydrated) return;
-    let cancelled = false;
-    const run = () => {
-      if (!cancelled) void fetchDigest({ notify: true });
+    if (!hydrated || !localityAreaId || !viewerId) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    const channel = supabase
+      .channel(`area-alerts-${localityAreaId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: `area_id=eq.${localityAreaId}`,
+        },
+        (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
+          const row = payload.new as Record<string, unknown> | null;
+          if (!row) return;
+          const id = String(row.id ?? "");
+          if (!id || seenIdsRef.current.has(id)) return;
+          seenIdsRef.current.add(id);
+          if (row.deleted_at) return;
+          if (String(row.author_id ?? "") === viewerId) return;
+
+          setLiveIncoming((count) => count + 1);
+
+          if (
+            enabledRef.current &&
+            document.visibilityState === "hidden" &&
+            typeof Notification !== "undefined" &&
+            Notification.permission === "granted"
+          ) {
+            try {
+              new Notification("CivicCircle", {
+                body: "New area chat message",
+                icon: "/icons/icon-192.png",
+                tag: "civiccircle-area-chat",
+              });
+            } catch {
+              // Some browsers block page-created notifications.
+            }
+          }
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
     };
-    const initial = window.setTimeout(run, 0);
-    const interval = window.setInterval(run, POLL_MS);
+  }, [hydrated, localityAreaId, viewerId]);
+
+  // One fetch on load and one when the tab becomes visible again. No periodic
+  // polling: area chat updates arrive through the realtime subscription above.
+  useEffect(() => {
+    if (!hydrated) return;
+    const initial = window.setTimeout(() => void fetchDigest(), 0);
     const onVisible = () => {
-      if (document.visibilityState === "visible") run();
+      if (document.visibilityState === "visible") void fetchDigest();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      cancelled = true;
       window.clearTimeout(initial);
-      window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [enabled, hydrated, fetchDigest]);
+  }, [hydrated, fetchDigest]);
 
   function rememberSeen() {
-    const stamp = serverTimeRef.current ?? new Date().toISOString();
+    const stamp = new Date().toISOString();
     lastSeenRef.current = stamp;
     try {
       window.localStorage.setItem(SEEN_KEY, stamp);
     } catch {
       // Storage can be unavailable in private modes.
     }
-    setUnseen(0);
+    setDigest((current) => ({ ...current, replies: 0, chatNew: 0 }));
+    setLiveIncoming(0);
   }
 
   function openPanel() {
@@ -232,7 +260,7 @@ export function NotificationBell({ className = "" }: { className?: string }) {
     }
     setOpen(true);
     setStatus(null);
-    if (enabled) void fetchDigest();
+    void fetchDigest();
   }
 
   function closePanel() {
@@ -263,7 +291,6 @@ export function NotificationBell({ className = "" }: { className?: string }) {
         // Storage can be unavailable in private modes.
       }
       lastSeenRef.current = new Date().toISOString();
-      setUnseen(0);
       await fetchDigest();
     } catch {
       setStatus("Could not turn on notifications. Please try again.");
@@ -274,8 +301,6 @@ export function NotificationBell({ className = "" }: { className?: string }) {
 
   function disableNotifications() {
     setEnabled(false);
-    setDigest(EMPTY_DIGEST);
-    setUnseen(0);
     setStatus(null);
     try {
       window.localStorage.setItem(ENABLED_KEY, "0");
@@ -284,8 +309,8 @@ export function NotificationBell({ className = "" }: { className?: string }) {
     }
   }
 
-  const totalNew = digest.replies + digest.chatNew;
-  const badge = open ? 0 : unseen;
+  const totalNew = digest.replies + digest.chatNew + liveIncoming;
+  const badge = open ? 0 : totalNew;
   const BellIcon = enabled ? BellRing : Bell;
 
   return (
