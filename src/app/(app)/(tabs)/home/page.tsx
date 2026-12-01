@@ -1447,10 +1447,14 @@ function HomeContent() {
                       onClick={() => void toggleComments(post.id)}
                       className="action-pill gap-1.5"
                       aria-expanded={Boolean(expandedComments[post.id])}
-                      aria-label={`${expandedComments[post.id] ? "Hide" : "Show"} comments for ${post.title}`}
+                      aria-label={`${expandedComments[post.id] ? "Hide" : "Show"} comments for ${post.title}, ${commentsByPost[post.id]?.length ?? post.comment_count ?? 0} comments`}
                     >
                       <MessageSquare className="h-[18px] w-[18px] text-[var(--ash)]" strokeWidth={1.7} aria-hidden="true" />
-                      <span className="text-[13px] font-medium">Discuss</span>
+                      <span className="text-[13px] font-medium">
+                        {(commentsByPost[post.id]?.length ?? post.comment_count ?? 0) > 0
+                          ? `${commentsByPost[post.id]?.length ?? post.comment_count} comments`
+                          : "Discuss"}
+                      </span>
                     </button>
 
                     {post.mine ? (

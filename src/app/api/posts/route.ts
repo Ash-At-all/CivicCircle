@@ -89,6 +89,30 @@ async function loadPollSummaries(
   return summaries;
 }
 
+async function loadCommentCounts(
+  supabase: Awaited<ReturnType<typeof getSupabaseServerClient>>,
+  postIds: string[],
+): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
+  if (postIds.length === 0) return counts;
+
+  const { data, error } = await supabase
+    .from("post_comments_public")
+    .select("post_id")
+    .in("post_id", postIds);
+
+  if (error) {
+    console.warn("Comment count lookup failed:", error.message);
+    return counts;
+  }
+
+  for (const row of (data ?? []) as Array<{ post_id: string }>) {
+    const key = String(row.post_id);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
+}
+
 async function loadHelpfulSummaries(
   supabase: Awaited<ReturnType<typeof getSupabaseServerClient>>,
   postIds: string[],
@@ -147,10 +171,11 @@ export async function GET(request: Request) {
 
     if (!postsError && postsData) {
       const ids = postsData.map((p) => p.id);
-      const [helpful, pollSummaries, voteSummaries] = await Promise.all([
+      const [helpful, pollSummaries, voteSummaries, commentCounts] = await Promise.all([
         loadHelpfulSummaries(supabase, ids),
         loadPollSummaries(supabase, ids),
         loadVoteSummaries(supabase, ids),
+        loadCommentCounts(supabase, ids),
       ]);
       const posts = postsData.map(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -163,6 +188,7 @@ export async function GET(request: Request) {
         poll: pollSummaries[p.id] ?? null,
         votes: voteSummaries[p.id]?.score ?? 0,
         user_vote: voteSummaries[p.id]?.myVote ?? 0,
+        comment_count: commentCounts[p.id] ?? 0,
       }));
       return NextResponse.json({ posts });
     }
@@ -178,9 +204,10 @@ export async function GET(request: Request) {
     const { data: fallbackData, error: fallbackError } = await fallbackQuery;
     if (!fallbackError && fallbackData) {
       const ids = fallbackData.map((p) => p.id);
-      const [helpful, voteSummaries] = await Promise.all([
+      const [helpful, voteSummaries, commentCounts] = await Promise.all([
         loadHelpfulSummaries(supabase, ids),
         loadVoteSummaries(supabase, ids),
+        loadCommentCounts(supabase, ids),
       ]);
       return NextResponse.json({
         posts: fallbackData.map(
@@ -191,6 +218,7 @@ export async function GET(request: Request) {
             helpful_marked: helpful[p.id]?.marked ?? false,
             votes: voteSummaries[p.id]?.score ?? 0,
             user_vote: voteSummaries[p.id]?.myVote ?? 0,
+            comment_count: commentCounts[p.id] ?? 0,
           }),
         ),
       });
@@ -206,9 +234,10 @@ export async function GET(request: Request) {
     const { data: basicData, error: basicError } = await basicQuery;
     if (!basicError && basicData) {
       const ids = basicData.map((p) => p.id);
-      const [helpful, voteSummaries] = await Promise.all([
+      const [helpful, voteSummaries, commentCounts] = await Promise.all([
         loadHelpfulSummaries(supabase, ids),
         loadVoteSummaries(supabase, ids),
+        loadCommentCounts(supabase, ids),
       ]);
       return NextResponse.json({
         posts: basicData.map(
@@ -220,6 +249,7 @@ export async function GET(request: Request) {
             helpful_marked: helpful[p.id]?.marked ?? false,
             votes: voteSummaries[p.id]?.score ?? 0,
             user_vote: voteSummaries[p.id]?.myVote ?? 0,
+            comment_count: commentCounts[p.id] ?? 0,
           }),
         ),
       });

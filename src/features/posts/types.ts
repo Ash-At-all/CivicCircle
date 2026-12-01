@@ -17,6 +17,9 @@ export type PersistedPost = {
   updated_at: string;
   votes?: number;
   user_vote?: number;
+  helpful_count?: number;
+  helpful_marked?: boolean;
+  comment_count?: number;
   comments?: PersistedComment[];
   poll?: Poll | null;
 };
