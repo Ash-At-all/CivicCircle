@@ -11,12 +11,12 @@ import { NotificationBell } from "@/components/notifications/notification-bell";
 import { HighlightsStrip, type HighlightItem } from "@/components/highlights/highlights-strip";
 import type { MapLanguage } from "@/components/map/NearbyMap";
 import {
+  DEFAULT_RADIUS_M,
   RADIUS_STEPS_M,
   choosePeopleRadius,
-  chooseShopRadius,
+  clampRadiusM,
   formatRadiusLabel,
   peopleMessage,
-  shopRadiusMessage,
 } from "@/features/area/radius";
 import type { HighlightsResponse } from "@/features/highlights/types";
 import type { NearbyResponse } from "@/features/shops/types";
@@ -54,8 +54,11 @@ function readStoredRadius(): number | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(NEARBY_PREF_KEYS.radius);
-    const value = raw ? Number(raw) : NaN;
-    return RADIUS_STEPS_M.includes(value as (typeof RADIUS_STEPS_M)[number]) ? value : null;
+    if (raw == null) return null;
+    const value = clampRadiusM(raw);
+    return RADIUS_STEPS_M.includes(value as (typeof RADIUS_STEPS_M)[number])
+      ? value
+      : DEFAULT_RADIUS_M;
   } catch {
     return null;
   }
@@ -97,7 +100,7 @@ export default function NearbyPage() {
   const [areaProgressStep, setAreaProgressStep] = useState(-1);
   const areaProgressTimers = useRef<number[]>([]);
   const [mode, setMode] = useState<Mode>("consent");
-  const [selectedRadius, setSelectedRadius] = useState<number | null>(1000);
+  const [selectedRadius, setSelectedRadius] = useState<number | null>(DEFAULT_RADIUS_M);
   const [language, setLanguage] = useState<MapLanguage>("en");
   const [snap, setSnap] = useState<SheetSnap>("peek");
   const [selectedShopId, setSelectedShopId] = useState<string | null>(null);
@@ -148,7 +151,7 @@ export default function NearbyPage() {
   useEffect(() => {
     if (!prefsHydrated) return;
     try {
-      window.localStorage.setItem(NEARBY_PREF_KEYS.radius, String(selectedRadius ?? 1000));
+      window.localStorage.setItem(NEARBY_PREF_KEYS.radius, String(selectedRadius ?? DEFAULT_RADIUS_M));
     } catch {}
   }, [selectedRadius, prefsHydrated]);
 
@@ -173,43 +176,42 @@ export default function NearbyPage() {
     } catch {}
   }, [snap, prefsHydrated]);
 
-  const loadNearby = useCallback(async () => {
-    const res = await fetch("/api/area/nearby");
+  const loadNearby = useCallback(async (radiusM: number) => {
+    const res = await fetch(`/api/area/nearby?radius=${radiusM}`);
     if (!res.ok) {
       setData(null);
-      setSelectedRadius((prev) => prev ?? readStoredRadius() ?? 1000);
       return null;
     }
     const json = (await res.json()) as NearbyResponse;
     setData(json);
-    setSelectedRadius((prev) => prev ?? readStoredRadius() ?? 1000);
     return json;
   }, []);
 
   useEffect(() => {
-    let active = true;
+    if (!prefsHydrated) return;
+    const controller = new AbortController();
     (async () => {
       try {
-        const res = await fetch("/api/area/nearby");
-        if (!active) return;
-        if (res.ok) {
-          const json = (await res.json()) as NearbyResponse;
-          setData(json);
-          setSelectedRadius((prev) => prev ?? readStoredRadius() ?? 1000);
-        } else {
+        const radiusM = selectedRadius ?? DEFAULT_RADIUS_M;
+        const res = await fetch(`/api/area/nearby?radius=${radiusM}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) {
           setData(null);
-          setSelectedRadius((prev) => prev ?? readStoredRadius() ?? 1000);
+          return;
         }
+        const json = (await res.json()) as NearbyResponse;
+        setData(json);
       } catch {
-        if (active) setData(null);
+        if (!controller.signal.aborted) setData(null);
       } finally {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     })();
     return () => {
-      active = false;
+      controller.abort();
     };
-  }, []);
+  }, [prefsHydrated, selectedRadius]);
 
   useEffect(() => {
     let active = true;
@@ -224,12 +226,7 @@ export default function NearbyPage() {
     };
   }, []);
 
-  const shopResult = useMemo(() => {
-    if (!data) return null;
-    return chooseShopRadius(data.shops);
-  }, [data]);
-
-  const effectiveRadius = selectedRadius ?? 1000;
+  const effectiveRadius = selectedRadius ?? DEFAULT_RADIUS_M;
 
   const displayedShops = useMemo(() => {
     if (!data) return [];
@@ -311,7 +308,7 @@ export default function NearbyPage() {
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || "Could not set your area.");
-    await loadNearby();
+    await loadNearby(selectedRadius ?? DEFAULT_RADIUS_M);
   }
 
   async function locateFromGeolocation() {
@@ -357,7 +354,7 @@ export default function NearbyPage() {
     try {
       await fetch("/api/area/location", { method: "DELETE" });
       setData(null);
-      setSelectedRadius(1000);
+      setSelectedRadius(DEFAULT_RADIUS_M);
       setSelectedShopId(null);
       setShowRadiusPrompt(false);
       setSettingsOpen(false);
@@ -580,7 +577,7 @@ export default function NearbyPage() {
           type="button"
           className="pointer-events-auto flex min-w-0 max-w-[68%] items-center gap-2 rounded-[var(--radius-md)] border border-[var(--hairline-strong)] bg-[var(--surface-card)] p-1.5 pr-3 text-left transition-transform active:scale-[0.99]"
           onClick={() => setSnap((s) => (s === "peek" ? "mid" : s))}
-          aria-label={`Area ${data.localityName || "Your area"}. ${displayedShops.length} places nearby. Tap to show details.`}
+          aria-label={`Area ${data.localityName || "Your area"}. ${displayedShops.length} ${displayedShops.length === 1 ? "place" : "places"} within ${formatRadiusLabel(effectiveRadius)}. Tap to show details.`}
         >
           <span className="flex h-9 w-9 flex-none items-center justify-center rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] text-[var(--ink)]">
             <MapPin className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
@@ -590,7 +587,7 @@ export default function NearbyPage() {
               {data.localityName || "Your area"}
             </span>
             <span className="block truncate text-[12px] text-[var(--mute)]">
-              {data.cityName} · {displayedShops.length} places nearby
+              {data.cityName} · {displayedShops.length} {displayedShops.length === 1 ? "place" : "places"} · within {formatRadiusLabel(effectiveRadius)}
             </span>
           </span>
         </button>
@@ -649,7 +646,7 @@ export default function NearbyPage() {
                   <select
                     className="field min-h-[42px] w-full text-[14px] text-[var(--ink)]"
                     value={effectiveRadius}
-                    onChange={(e) => setSelectedRadius(Number(e.target.value))}
+                    onChange={(e) => setSelectedRadius(clampRadiusM(e.target.value))}
                   >
                     {RADIUS_STEPS_M.map((r) => (
                       <option key={r} value={r} className="bg-[var(--surface-elevated)] text-[var(--ink)]">
@@ -674,7 +671,7 @@ export default function NearbyPage() {
                     onClick={() => {
                       setSettingsOpen(false);
                       setData(null);
-                      setSelectedRadius(1000);
+                      setSelectedRadius(DEFAULT_RADIUS_M);
                       setSelectedShopId(null);
                       setShowRadiusPrompt(false);
                       setSnap("peek");
@@ -822,7 +819,9 @@ export default function NearbyPage() {
             <>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] px-3 py-1.5 text-[12px] text-[var(--body-text)]">
-                  {shopResult ? shopRadiusMessage(shopResult) : "Loading shops..."}
+                  {data
+                    ? `Showing ${displayedShops.length} ${displayedShops.length === 1 ? "place" : "places"} within ${formatRadiusLabel(effectiveRadius)}`
+                    : "Loading shops..."}
                 </span>
                 <button
                   type="button"
@@ -900,7 +899,7 @@ export default function NearbyPage() {
               Area set
             </h2>
             <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--body-text)]">
-              Want to change the search radius? Default is 1 km.
+              Want to change the search radius? You can pick 500 m to 5 km.
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button
@@ -908,7 +907,7 @@ export default function NearbyPage() {
                 className="btn btn-tertiary min-h-[44px] justify-center"
                 onClick={() => setShowRadiusPrompt(false)}
               >
-                Keep 1 km
+                Keep {formatRadiusLabel(effectiveRadius)}
               </button>
               <button
                 type="button"

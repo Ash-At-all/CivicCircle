@@ -1,9 +1,29 @@
-export const RADIUS_STEPS_M = [500, 1000, 2000, 5000, 10000, 25000, 50000] as const;
+export const MIN_RADIUS_M = 500;
+export const MAX_RADIUS_M = 5000;
+export const DEFAULT_RADIUS_M = 1000;
+export const RADIUS_STEPS_M = [500, 1000, 2000, 5000] as const;
 export const MIN_SHOPS = 5;
 export const MIN_ACTIVE_PEOPLE = 1;
 export const MAX_SHOPS = 200;
 
 export type RadiusStep = (typeof RADIUS_STEPS_M)[number];
+
+/**
+ * Clamp a radius coming from a query string, storage, or UI control.
+ * Missing or non-numeric values fall back to the default; numeric values
+ * outside the supported range are pinned to the nearest limit.
+ */
+export function clampRadiusM(value: unknown): number {
+  const parsed =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : Number.NaN;
+
+  if (!Number.isFinite(parsed)) return DEFAULT_RADIUS_M;
+  return Math.min(MAX_RADIUS_M, Math.max(MIN_RADIUS_M, Math.round(parsed)));
+}
 
 type ShopWithDistance = { id: string; distance_m: number };
 
@@ -29,11 +49,11 @@ export function chooseShopRadius(shops: ShopWithDistance[]) {
   }
 
   return {
-    radius: 50000 as RadiusStep,
-    shops: sorted.filter((shop) => shop.distance_m <= 50000),
+    radius: MAX_RADIUS_M as RadiusStep,
+    shops: sorted.filter((shop) => shop.distance_m <= MAX_RADIUS_M),
     expanded: true,
     previousCount,
-    previousRadius: 25000 as RadiusStep,
+    previousRadius: RADIUS_STEPS_M[RADIUS_STEPS_M.length - 2],
     exhausted: true,
   };
 }
@@ -41,7 +61,9 @@ export function chooseShopRadius(shops: ShopWithDistance[]) {
 export function choosePeopleRadius(
   counts: { radius_m: number; active_people: number }[],
 ) {
-  const sorted = [...counts].sort((a, b) => a.radius_m - b.radius_m);
+  const sorted = [...counts]
+    .filter((item) => item.radius_m <= MAX_RADIUS_M)
+    .sort((a, b) => a.radius_m - b.radius_m);
 
   for (const item of sorted) {
     if (item.active_people >= MIN_ACTIVE_PEOPLE) {
@@ -49,7 +71,7 @@ export function choosePeopleRadius(
     }
   }
 
-  return { radius: 50000, count: 0, exhausted: true };
+  return { radius: MAX_RADIUS_M, count: 0, exhausted: true };
 }
 
 export function formatRadiusLabel(meters: number) {
@@ -59,13 +81,13 @@ export function formatRadiusLabel(meters: number) {
 
 export function shopRadiusMessage(result: ReturnType<typeof chooseShopRadius>) {
   if (result.shops.length === 0) {
-    return "No shops are listed within 50 km yet. Add the first one.";
+    return `No shops are listed within ${formatRadiusLabel(MAX_RADIUS_M)} yet. Add the first one.`;
   }
   if (!result.expanded && result.radius === RADIUS_STEPS_M[0]) {
     return `Showing shops within ${formatRadiusLabel(result.radius)}.`;
   }
   if (result.exhausted) {
-    return `Showing the closest ${result.shops.length} shops within 50 km.`;
+    return `Showing the closest ${result.shops.length} shops within ${formatRadiusLabel(MAX_RADIUS_M)}.`;
   }
   return `Only ${result.previousCount} shops within ${formatRadiusLabel(
     result.previousRadius,

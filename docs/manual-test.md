@@ -26,7 +26,8 @@ Use on a migrated Supabase environment with required env vars configured. Record
 ## 3. Map and shops
 - [ ] Map renders (OpenFreeMap tiles/style) for Chhatrapati Sambhajinagar bounds
 - [ ] Radius circle and shop markers/labels render correctly (symbol layers must use supported font stack)
-- [ ] Radius selector/expansion behaves per steps `[0.5,1,2,5,10,25,50] km` with honest messages
+- [ ] Radius is limited to 500 m – 5 km (options 500 m, 1 km, 2 km, 5 km); API clamps missing, invalid, and out-of-range values
+- [ ] Changing the radius refreshes the shop list immediately and the header reads `within <radius>`
 - [ ] Empty state is honest when no shops/coverage in range
 - [ ] Shop cards show available factual details only (no fake ratings/reviews/counts)
 - [ ] English/Hindi label toggle works (where supported)

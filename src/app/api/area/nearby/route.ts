@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cellCentroid, validateAreaCell } from "@/features/area/h3";
 import { DEFAULT_CITY_SLUG, getCityConfig } from "@/features/area/cities";
+import { clampRadiusM } from "@/features/area/radius";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -20,7 +21,9 @@ function relatedCitySlug(value: unknown): string | undefined {
   return undefined;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const radiusM = clampRadiusM(new URL(request.url).searchParams.get("radius"));
+
   try {
     const supabase = await getSupabaseServerClient();
     const { data: userResult } = await supabase.auth.getUser();
@@ -51,7 +54,7 @@ export async function GET() {
     const centroid = cellCentroid(location.h3_r8);
 
     const [{ data: shops, error: shopsError }, { data: people, error: peopleError }] = await Promise.all([
-      supabase.rpc("nearby_shops", { p_lat: centroid.lat, p_lng: centroid.lng, p_max_m: 50000 }),
+      supabase.rpc("nearby_shops", { p_lat: centroid.lat, p_lng: centroid.lng, p_max_m: radiusM }),
       supabase.rpc("nearby_people", { p_lat: centroid.lat, p_lng: centroid.lng }),
     ]);
 
@@ -66,6 +69,7 @@ export async function GET() {
 
     return NextResponse.json({
       centroid,
+      radiusM,
       localityName,
       citySlug,
       cityName,

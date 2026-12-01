@@ -1,9 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEFAULT_RADIUS_M,
+  MAX_RADIUS_M,
+  MIN_RADIUS_M,
   RADIUS_STEPS_M,
   choosePeopleRadius,
   chooseShopRadius,
+  clampRadiusM,
   formatRadiusLabel,
   peopleMessage,
   shopRadiusMessage,
@@ -32,10 +36,26 @@ test("expands radius until minimum shops are found", () => {
   assert.equal(result.previousRadius, 1000);
 });
 
-test("returns exhausted result at 50 km when shops are sparse", () => {
-  const shops = [{ id: "1", distance_m: 1200 }, { id: "2", distance_m: 49000 }];
+test("clamps radius to the supported 500 m – 5 km range", () => {
+  assert.equal(MIN_RADIUS_M, 500);
+  assert.equal(MAX_RADIUS_M, 5000);
+  assert.equal(DEFAULT_RADIUS_M, 1000);
+  assert.equal(clampRadiusM(100), 500);
+  assert.equal(clampRadiusM(500), 500);
+  assert.equal(clampRadiusM(3000), 3000);
+  assert.equal(clampRadiusM(9000), 5000);
+  assert.equal(clampRadiusM("abc"), DEFAULT_RADIUS_M);
+  assert.equal(clampRadiusM(null), DEFAULT_RADIUS_M);
+});
+
+test("returns exhausted result at the 5 km cap when shops are sparse", () => {
+  const shops = [
+    { id: "1", distance_m: 1200 },
+    { id: "2", distance_m: 4900 },
+    { id: "3", distance_m: 49000 },
+  ];
   const result = chooseShopRadius(shops);
-  assert.equal(result.radius, 50000);
+  assert.equal(result.radius, 5000);
   assert.equal(result.exhausted, true);
   assert.equal(result.shops.length, 2);
 });
@@ -53,8 +73,8 @@ test("shop messages are factual", () => {
     "Only 3 shops within 1 km, so we expanded to 2 km.",
   );
   assert.equal(
-    shopRadiusMessage({ ...expanded, shops: [], exhausted: true, radius: 50000 }),
-    "No shops are listed within 50 km yet. Add the first one.",
+    shopRadiusMessage({ ...expanded, shops: [], exhausted: true, radius: 5000 }),
+    "No shops are listed within 5 km yet. Add the first one.",
   );
 });
 
@@ -71,7 +91,7 @@ test("chooses people radius by active count", () => {
 
 test("people messages reflect presence honestly", () => {
   assert.equal(
-    peopleMessage({ radius: 50000, count: 0, exhausted: true }, true),
+    peopleMessage({ radius: 5000, count: 0, exhausted: true }, true),
     "You are the only one active here right now.",
   );
   assert.equal(

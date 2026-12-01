@@ -22,6 +22,7 @@ export type PeopleBucket = {
 
 export type NearbyResponse = {
   centroid: { lat: number; lng: number };
+  radiusM: number;
   localityName?: string;
   citySlug: string;
   cityName: string;
