@@ -294,6 +294,7 @@ function HomeContent() {
   const [commentErrors, setCommentErrors] = useState<Record<string, string>>({});
   const [commentPosting, setCommentPosting] = useState<Record<string, boolean>>({});
   const [createPostOpen, setCreatePostOpen] = useState(false);
+  const [showTour, setShowTour] = useState(false);
   const { toast, showToast, dismiss } = useToast();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
 
@@ -367,6 +368,18 @@ function HomeContent() {
     const qs = params.toString();
     router.replace(qs ? `/home?${qs}` : "/home", { scroll: false });
   }, [composeParam, router, searchParams, activeTopic]);
+
+  useEffect(() => {
+    let seen = false;
+    try {
+      seen = window.localStorage.getItem("civiccircle-tour-seen") === "true";
+    } catch {
+      seen = false;
+    }
+    if (seen) return;
+    const id = window.setTimeout(() => setShowTour(true), 0);
+    return () => window.clearTimeout(id);
+  }, []);
 
   useEffect(() => {
     helpfulRef.current = helpful;
@@ -486,6 +499,15 @@ function HomeContent() {
   function openComposer(tag?: PostTag) {
     setSelectedTag(tag ?? TAG_BY_TOPIC[activeTopic] ?? "General");
     setCreatePostOpen(true);
+  }
+
+  function dismissTour() {
+    setShowTour(false);
+    try {
+      window.localStorage.setItem("civiccircle-tour-seen", "true");
+    } catch {
+      // Storage can be unavailable in private mode; the card still closes.
+    }
   }
 
   function startPromptPost(prompt: string, tag?: PostTag) {
@@ -1195,10 +1217,61 @@ function HomeContent() {
                 </span>
                 <span className="dateline-sep" aria-hidden="true">·</span>
                 <span>Approximate area only</span>
+                <span className="dateline-sep" aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => setShowTour(true)}
+                  className="inline-flex min-h-6 items-center underline decoration-[rgba(157,184,164,0.5)] underline-offset-2 transition-colors hover:text-white"
+                >
+                  How it works
+                </button>
               </p>
             </div>
           </div>
         </section>
+
+        {showTour ? (
+          <section id="how-it-works" aria-label="How CivicCircle works" className="px-4 pt-4 sm:px-6">
+            <div className="feed-card p-4 sm:p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-[15px] font-semibold text-[var(--ink)]">New here? How CivicCircle works</h2>
+                  <p className="mt-1 text-[13px] text-[var(--mute)]">Three things you can do right now.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={dismissTour}
+                  aria-label="Dismiss intro"
+                  className="btn btn-icon btn-secondary -mr-1 -mt-1 text-[var(--mute)]"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.8} />
+                </button>
+              </div>
+              <ul className="mt-3 space-y-2 text-[13px] leading-relaxed text-[var(--body-text)]">
+                <li>
+                  <strong className="font-semibold text-[var(--ink)]">Read the board.</strong> Posts from
+                  neighbours in your area. No login needed.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[var(--ink)]">Post anonymously.</strong> Ask a question,
+                  share an update, or recommend a place.
+                </li>
+                <li>
+                  <strong className="font-semibold text-[var(--ink)]">Check Nearby.</strong> Shops, vendors,
+                  doctors and reviews around you.
+                </li>
+              </ul>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button type="button" onClick={dismissTour} className="btn btn-primary min-h-9">
+                  Got it
+                </button>
+                <Link href="/nearby" className="btn btn-tertiary min-h-9">
+                  Explore nearby
+                </Link>
+              </div>
+            </div>
+          </section>
+        ) : null}
 
         {/* What would you like to do? */}
         <section className="px-4 pt-5 sm:px-6">
