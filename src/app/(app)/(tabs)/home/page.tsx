@@ -66,6 +66,10 @@ function daySeed(date: Date) {
   return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
 }
 
+function countLabel(count: number, singular: string, plural: string) {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 function relativeTime(createdAt: string) {
   const d = new Date(createdAt);
   const now = new Date();
@@ -86,31 +90,67 @@ function HelpfulButton({
   marked: boolean;
   onToggle: (postId: string) => void;
 }) {
+  const [tipOpen, setTipOpen] = useState(false);
+  const hideTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hideTimer.current) window.clearTimeout(hideTimer.current);
+    };
+  }, []);
+
+  const showTip = () => {
+    if (hideTimer.current) window.clearTimeout(hideTimer.current);
+    setTipOpen(true);
+  };
+
+  const scheduleHide = () => {
+    if (hideTimer.current) window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => setTipOpen(false), 2500);
+  };
+
   return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onToggle(postId);
-      }}
-      aria-pressed={marked}
-      aria-label={`${marked ? "Remove helpful mark" : "Mark as helpful"}, ${count} helpful marks`}
-      className={`action-pill min-h-[38px] touch-manipulation gap-1.5 !px-2.5 ${
-        marked
-          ? "border-[rgba(214,162,74,0.32)] bg-[var(--accent-yellow-soft)] text-[var(--accent-yellow)]"
-          : ""
-      }`}
-    >
-      <Lightbulb
-        className="h-[17px] w-[17px]"
-        strokeWidth={1.8}
-        fill={marked ? "currentColor" : "none"}
-        aria-hidden="true"
-      />
-      <span className="text-[13px] font-medium">Helpful</span>
-      <span className="tabular-nums text-[12px] opacity-80">({count})</span>
-    </button>
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onToggle(postId);
+          showTip();
+          scheduleHide();
+        }}
+        onMouseEnter={showTip}
+        onMouseLeave={() => setTipOpen(false)}
+        onFocus={showTip}
+        onBlur={() => setTipOpen(false)}
+        aria-pressed={marked}
+        aria-label={`${marked ? "Remove helpful mark" : "Mark as helpful"}, ${count} helpful marks`}
+        className={`action-pill min-h-[38px] touch-manipulation gap-1.5 !px-2.5 ${
+          marked
+            ? "border-[rgba(214,162,74,0.32)] bg-[var(--accent-yellow-soft)] text-[var(--accent-yellow)]"
+            : ""
+        }`}
+      >
+        <Lightbulb
+          className="h-[17px] w-[17px]"
+          strokeWidth={1.8}
+          fill={marked ? "currentColor" : "none"}
+          aria-hidden="true"
+        />
+        {count > 0 ? (
+          <span className="tabular-nums text-[13px] font-medium">{count} helpful</span>
+        ) : null}
+      </button>
+      {tipOpen ? (
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-max max-w-[230px] -translate-x-1/2 rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-[11px] leading-snug text-[var(--ink)] shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
+        >
+          Helpful: is post ko zyada neighbours tak pahunchata hai
+        </span>
+      ) : null}
+    </span>
   );
 }
 
@@ -1420,7 +1460,11 @@ function HomeContent() {
                         strokeWidth={1.8}
                         aria-hidden="true"
                       />
-                      <span className="tabular-nums text-[13px] font-medium text-[var(--ink)]">{getLikeCount(post.id)}</span>
+                      {getLikeCount(post.id) > 0 ? (
+                        <span className="tabular-nums text-[13px] font-medium text-[var(--ink)]">
+                          {countLabel(getLikeCount(post.id), "like", "likes")}
+                        </span>
+                      ) : null}
                     </button>
 
                     <HelpfulButton
@@ -1450,11 +1494,11 @@ function HomeContent() {
                       aria-label={`${expandedComments[post.id] ? "Hide" : "Show"} comments for ${post.title}, ${commentsByPost[post.id]?.length ?? post.comment_count ?? 0} comments`}
                     >
                       <MessageSquare className="h-[18px] w-[18px] text-[var(--ash)]" strokeWidth={1.7} aria-hidden="true" />
-                      <span className="text-[13px] font-medium">
-                        {(commentsByPost[post.id]?.length ?? post.comment_count ?? 0) > 0
-                          ? `${commentsByPost[post.id]?.length ?? post.comment_count} comments`
-                          : "Discuss"}
-                      </span>
+                      {(commentsByPost[post.id]?.length ?? post.comment_count ?? 0) > 0 ? (
+                        <span className="text-[13px] font-medium">
+                          {countLabel(commentsByPost[post.id]?.length ?? post.comment_count ?? 0, "comment", "comments")}
+                        </span>
+                      ) : null}
                     </button>
 
                     {post.mine ? (
