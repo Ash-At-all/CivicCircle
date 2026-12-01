@@ -84,10 +84,18 @@ const TAG_BY_TOPIC: Record<string, PostTag> = {
 function relativeTime(createdAt: string) {
   const d = new Date(createdAt);
   const now = new Date();
-  const days = Math.floor((now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
-  if (days === 0) return "Today";
-  if (days === 1) return "1d ago";
+  const minutes = Math.floor((now.getTime() - d.getTime()) / (1000 * 60));
+  if (!Number.isFinite(minutes) || minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "Yesterday";
   return `${days}d ago`;
+}
+
+function areaName(slug?: string | null) {
+  return CITIES.find((city) => city.slug === slug)?.name ?? "General";
 }
 
 function HelpfulButton({
@@ -1446,12 +1454,14 @@ function HomeContent() {
                 <MessageSquare className="h-5 w-5" strokeWidth={1.7} />
               </span>
               <p className="text-[15px] font-medium text-[var(--ink)]">
-                {searchQuery || postTagFilter !== "all" ? "No posts match your filters" : "No posts here yet"}
+                {searchQuery || postTagFilter !== "all"
+                  ? "No posts match your filters"
+                  : `No posts in ${activeTopicName} yet`}
               </p>
               <p className="mt-1 text-[13px] text-[var(--mute)]">
                 {searchQuery || postTagFilter !== "all"
                   ? "Try a different keyword or tag, or clear filters."
-                  : "Be the first to post in this board."}
+                  : "Be the first to post here. It only takes a minute."}
               </p>
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
                 {(searchQuery || postTagFilter !== "all") ? (
@@ -1464,7 +1474,15 @@ function HomeContent() {
                   >
                     Clear filters
                   </button>
-                ) : null}
+                ) : activeTopic === "general" ? (
+                  <Link href="/nearby" className="btn btn-tertiary">
+                    Explore nearby
+                  </Link>
+                ) : (
+                  <button onClick={() => setActiveTopic("general")} className="btn btn-tertiary">
+                    See General
+                  </button>
+                )}
                 <button
                   onClick={() => openComposer()}
                   className="btn btn-primary"
@@ -1486,7 +1504,7 @@ function HomeContent() {
                           Anonymous
                         </span>
                         <span className="text-[11px] text-[var(--stone)]" aria-hidden="true">·</span>
-                        <span className="truncate text-[12px] text-[var(--mute)]">{activeTopicName}</span>
+                        <span className="truncate text-[12px] text-[var(--mute)]">{areaName(post.city_slug) || activeTopicName}</span>
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-[var(--ash)]">
                         <span className="tag-chip">{post.tag || "General"}</span>
