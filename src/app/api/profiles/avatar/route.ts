@@ -97,7 +97,7 @@ export async function POST(request: Request) {
     if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
       return NextResponse.json({ error: "Avatar must be smaller than 1 MB." }, { status: 400 });
     }
-    if (!allowedExtension(file.name) && !file.type.startsWith("image/")) {
+    if (!allowedExtension(file.name) || !file.type.startsWith("image/")) {
       return NextResponse.json({ error: "Avatar must be a JPEG, PNG, or WebP image." }, { status: 400 });
     }
 
