@@ -950,20 +950,29 @@ export default function NearbyPage() {
       </section>
       </div>
 
-      <div className="hidden items-center justify-between gap-4 border-t border-[var(--hairline)] bg-[var(--surface)] px-4 py-2.5 lg:col-span-2 lg:row-start-2 lg:flex">
+      <div className="hidden items-center justify-between gap-4 border-t border-[var(--primary)] bg-[var(--surface-card)] px-4 py-2.5 lg:col-span-2 lg:row-start-2 lg:flex">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-8 w-8 flex-none items-center justify-center rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] text-[var(--ink)]">
+          <span className="relative flex h-8 w-8 flex-none items-center justify-center rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] text-[var(--ink)]">
             <MessageCircle className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
+            <span
+              className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--surface-card)] ${onlineNearby > 0 ? "bg-[var(--primary)]" : "bg-[var(--ash)]"}`}
+              aria-hidden="true"
+            />
           </span>
           <p className="truncate text-[13px] text-[var(--mute)]">
             <span className="font-medium text-[var(--ink)]">Area Chat</span>
-            {onlineNearby > 0 ? <> · {onlineNearby} online nearby</> : null}
+            {onlineNearby > 0 ? (
+              <>
+                {" · "}
+                <span className="text-[var(--primary)]">{onlineNearby} online nearby</span>
+              </>
+            ) : null}
           </p>
         </div>
         <button
           type="button"
           onClick={openChat}
-          className="btn btn-secondary min-h-[36px] flex-none justify-center px-4 text-[13px]"
+          className="btn btn-primary min-h-[36px] flex-none justify-center px-4 text-[13px]"
         >
           {onlineNearby > 0 ? "Open chat" : "Join local chat"}
         </button>
