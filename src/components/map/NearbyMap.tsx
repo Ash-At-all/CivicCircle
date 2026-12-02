@@ -190,26 +190,115 @@ function labelExpression(language: MapLanguage) {
 
 const CLUSTER_PIXEL_RADIUS = 42;
 
-const CATEGORY_MARKER_STYLES: Record<string, { color: string; emoji: string }> = {
-  food: { color: "#FF8C00", emoji: "🍽️" },
-  grocery: { color: "#44BB44", emoji: "🛒" },
-  pharmacy: { color: "#FF69B4", emoji: "💊" },
-  health: { color: "#FF4444", emoji: "🏥" },
-  education: { color: "#4488FF", emoji: "🎓" },
-  services: { color: "#FFD700", emoji: "🏦" },
-  transport: { color: "#9B59B6", emoji: "⛽" },
-  repair: { color: "#888888", emoji: "🔧" },
-  salon: { color: "#00CED1", emoji: "✂️" },
-  clothing: { color: "#00BFFF", emoji: "👕" },
-  electronics: { color: "#6610F2", emoji: "📱" },
-  hardware: { color: "#8B4513", emoji: "🔨" },
-  other: { color: "#FFFFFF", emoji: "📍" },
+type CategoryIconNode =
+  | ["path", { d: string }]
+  | ["circle", { cx: string; cy: string; r: string }]
+  | ["rect", { width: string; height: string; x: string; y: string; rx: string; ry?: string }];
+
+// Lucide outline paths (ISC) so map pins use the same icon language as the
+// rest of the app instead of emoji.
+const CATEGORY_ICONS: Record<string, CategoryIconNode[]> = {
+  food: [
+    ["path", { d: "M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" }],
+    ["path", { d: "M7 2v20" }],
+    ["path", { d: "M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" }],
+  ],
+  grocery: [
+    ["path", { d: "m15 11-1 9" }],
+    ["path", { d: "m19 11-4-7" }],
+    ["path", { d: "M2 11h20" }],
+    ["path", { d: "m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4" }],
+    ["path", { d: "M4.5 15.5h15" }],
+    ["path", { d: "m5 11 4-7" }],
+    ["path", { d: "m9 11 1 9" }],
+  ],
+  pharmacy: [
+    ["path", { d: "m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z" }],
+    ["path", { d: "m8.5 8.5 7 7" }],
+  ],
+  health: [
+    ["path", { d: "M11 2v2" }],
+    ["path", { d: "M5 2v2" }],
+    ["path", { d: "M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1" }],
+    ["path", { d: "M8 15a6 6 0 0 0 12 0v-3" }],
+    ["circle", { cx: "20", cy: "10", r: "2" }],
+  ],
+  education: [
+    ["path", { d: "M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" }],
+    ["path", { d: "M22 10v6" }],
+    ["path", { d: "M6 12.5V16a6 3 0 0 0 12 0v-3.5" }],
+  ],
+  services: [
+    ["path", { d: "M10 18v-7" }],
+    ["path", { d: "M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z" }],
+    ["path", { d: "M14 18v-7" }],
+    ["path", { d: "M18 18v-7" }],
+    ["path", { d: "M3 22h18" }],
+    ["path", { d: "M6 18v-7" }],
+  ],
+  repair: [
+    ["path", { d: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" }],
+  ],
+  salon: [
+    ["circle", { cx: "6", cy: "6", r: "3" }],
+    ["path", { d: "M8.12 8.12 12 12" }],
+    ["path", { d: "M20 4 8.12 15.88" }],
+    ["circle", { cx: "6", cy: "18", r: "3" }],
+    ["path", { d: "M14.8 14.8 20 20" }],
+  ],
+  hardware: [
+    ["path", { d: "m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9" }],
+    ["path", { d: "m18 15 4-4" }],
+    ["path", { d: "m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5" }],
+  ],
+  clothing: [
+    ["path", { d: "M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z" }],
+  ],
+  electronics: [
+    ["rect", { width: "14", height: "20", x: "5", y: "2", rx: "2", ry: "2" }],
+    ["path", { d: "M12 18h.01" }],
+  ],
+  transport: [
+    ["path", { d: "M8 6v6" }],
+    ["path", { d: "M15 6v6" }],
+    ["path", { d: "M2 12h19.6" }],
+    ["path", { d: "M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3" }],
+    ["circle", { cx: "7", cy: "18", r: "2" }],
+    ["path", { d: "M9 18h5" }],
+    ["circle", { cx: "16", cy: "18", r: "2" }],
+  ],
+  other: [
+    ["path", { d: "M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" }],
+    ["circle", { cx: "12", cy: "10", r: "3" }],
+  ],
 };
 
-const DEFAULT_MARKER_STYLE = CATEGORY_MARKER_STYLES.other;
+function createCategoryIcon(category: string, size: number): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.8");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  for (const [tag, attrs] of CATEGORY_ICONS[category] ?? CATEGORY_ICONS.other) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+    svg.appendChild(node);
+  }
+  return svg;
+}
 
-function getCategoryMarkerStyle(category: string): { color: string; emoji: string } {
-  return CATEGORY_MARKER_STYLES[category] ?? DEFAULT_MARKER_STYLE;
+function circleBounds(center: { lat: number; lng: number }, radiusM: number) {
+  const dLat = radiusM / 111320;
+  const dLng = radiusM / (111320 * Math.cos((center.lat * Math.PI) / 180));
+  return [
+    [center.lng - dLng, center.lat - dLat],
+    [center.lng + dLng, center.lat + dLat],
+  ] as [[number, number], [number, number]];
 }
 
 function groupShopsIntoClusters(shops: NearbyShop[], map: maplibregl.Map): NearbyShop[][] {
@@ -236,10 +325,9 @@ function groupShopsIntoClusters(shops: NearbyShop[], map: maplibregl.Map): Nearb
   return clusters;
 }
 
-function createShopMarkerElement(style: { color: string; emoji: string }): HTMLDivElement {
+function createShopMarkerElement(category: string): HTMLDivElement {
   const el = document.createElement("div");
-  // 44px transparent hit area for touch. The visual stays a plain emoji, so
-  // never touch the root transform: MapLibre owns it for positioning.
+  // 44px transparent hit area for touch. MapLibre owns the root transform.
   el.style.width = "44px";
   el.style.height = "44px";
   el.style.display = "flex";
@@ -251,21 +339,27 @@ function createShopMarkerElement(style: { color: string; emoji: string }): HTMLD
   el.style.cursor = "pointer";
   el.style.touchAction = "manipulation";
 
-  const glyph = document.createElement("span");
-  glyph.textContent = style.emoji;
-  glyph.style.fontSize = "22px";
-  glyph.style.lineHeight = "1";
-  glyph.style.display = "block";
-  glyph.style.pointerEvents = "none";
-  glyph.style.filter = `drop-shadow(0 0 5px ${style.color}66) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85))`;
-  glyph.style.transition = "transform 120ms ease-out";
-  el.appendChild(glyph);
+  const pin = document.createElement("span");
+  pin.style.display = "flex";
+  pin.style.alignItems = "center";
+  pin.style.justifyContent = "center";
+  pin.style.width = "30px";
+  pin.style.height = "30px";
+  pin.style.borderRadius = "999px";
+  pin.style.background = "var(--surface-card)";
+  pin.style.border = "1px solid var(--hairline-strong)";
+  pin.style.color = "var(--ink)";
+  pin.style.boxShadow = "0 2px 8px rgba(0, 0, 0, 0.55)";
+  pin.style.pointerEvents = "none";
+  pin.style.transition = "transform 120ms ease-out";
+  pin.appendChild(createCategoryIcon(category, 16));
+  el.appendChild(pin);
 
   const grow = () => {
-    glyph.style.transform = "scale(1.18)";
+    pin.style.transform = "scale(1.12)";
   };
   const shrink = () => {
-    glyph.style.transform = "scale(1)";
+    pin.style.transform = "scale(1)";
   };
   el.addEventListener("mouseenter", grow);
   el.addEventListener("mouseleave", shrink);
@@ -274,7 +368,7 @@ function createShopMarkerElement(style: { color: string; emoji: string }): HTMLD
   return el;
 }
 
-function createClusterMarkerElement(style: { color: string; emoji: string }, count: number): HTMLDivElement {
+function createClusterMarkerElement(category: string, count: number): HTMLDivElement {
   const el = document.createElement("div");
   el.style.width = "44px";
   el.style.height = "44px";
@@ -290,14 +384,14 @@ function createClusterMarkerElement(style: { color: string; emoji: string }, cou
   const pill = document.createElement("div");
   pill.style.display = "inline-flex";
   pill.style.alignItems = "center";
-  pill.style.gap = "3px";
+  pill.style.gap = "4px";
   pill.style.height = "26px";
   pill.style.padding = "0 8px";
   pill.style.borderRadius = "999px";
-  pill.style.backgroundColor = "rgba(18, 18, 18, 0.92)";
-  pill.style.border = `1px solid ${style.color}`;
-  pill.style.boxShadow = `0 0 10px ${style.color}55, 0 2px 6px rgba(0, 0, 0, 0.6)`;
-  pill.style.color = "#ffffff";
+  pill.style.backgroundColor = "var(--surface-card)";
+  pill.style.border = "1px solid var(--hairline-strong)";
+  pill.style.boxShadow = "0 2px 8px rgba(0, 0, 0, 0.55)";
+  pill.style.color = "var(--ink)";
   pill.style.fontSize = "12px";
   pill.style.fontWeight = "700";
   pill.style.lineHeight = "1";
@@ -305,24 +399,20 @@ function createClusterMarkerElement(style: { color: string; emoji: string }, cou
   pill.style.pointerEvents = "none";
   pill.style.transition = "transform 120ms ease-out";
 
-  const emojiEl = document.createElement("span");
-  emojiEl.textContent = style.emoji;
-  emojiEl.style.fontSize = "12px";
-  emojiEl.style.lineHeight = "1";
   const countEl = document.createElement("span");
   countEl.textContent = String(count);
   countEl.style.fontVariantNumeric = "tabular-nums";
-  pill.append(emojiEl, countEl);
+  pill.append(createCategoryIcon(category, 13), countEl);
   el.appendChild(pill);
 
   el.addEventListener("mouseenter", () => {
-    pill.style.transform = "scale(1.1)";
+    pill.style.transform = "scale(1.08)";
   });
   el.addEventListener("mouseleave", () => {
     pill.style.transform = "scale(1)";
   });
   el.addEventListener("focus", () => {
-    pill.style.transform = "scale(1.1)";
+    pill.style.transform = "scale(1.08)";
   });
   el.addEventListener("blur", () => {
     pill.style.transform = "scale(1)";
@@ -471,7 +561,6 @@ export function NearbyMap({
 
     for (const cluster of clusters) {
       const dominant = cluster[0];
-      const style = getCategoryMarkerStyle(dominant.category);
       const isCluster = cluster.length > 1;
       const center = isCluster
         ? {
@@ -480,8 +569,8 @@ export function NearbyMap({
           }
         : { lat: dominant.lat, lng: dominant.lng };
       const element = isCluster
-        ? createClusterMarkerElement(style, cluster.length)
-        : createShopMarkerElement(style);
+        ? createClusterMarkerElement(dominant.category, cluster.length)
+        : createShopMarkerElement(dominant.category);
 
       element.setAttribute("role", "button");
       element.tabIndex = 0;
@@ -728,6 +817,16 @@ export function NearbyMap({
         } catch (err) {
           console.error("[nearby-map] marker sync failed:", err);
         }
+        try {
+          const latest = dataRef.current;
+          instance.fitBounds(circleBounds(latest.centroid, latest.radiusM), {
+            padding: 56,
+            duration: 0,
+            maxZoom: 15,
+          });
+        } catch (err) {
+          console.error("[nearby-map] radius fit failed:", err);
+        }
         instance.resize();
         markMapReady();
       });
@@ -854,11 +953,20 @@ export function NearbyMap({
     );
   }, [language]);
 
+  const centroidLat = centroid.lat;
+  const centroidLng = centroid.lng;
+
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
-    map.easeTo({ center: [centroid.lng, centroid.lat], duration: 300 });
-  }, [centroid.lat, centroid.lng]);
+    if (!map || !loadedRef.current) return;
+    // Keep the whole radius (and every shop inside it) in view, so the map
+    // pins always represent the same places as the list.
+    map.fitBounds(circleBounds({ lat: centroidLat, lng: centroidLng }, radiusM), {
+      padding: 56,
+      duration: 450,
+      maxZoom: 15,
+    });
+  }, [centroidLat, centroidLng, radiusM]);
 
   return (
     <div
