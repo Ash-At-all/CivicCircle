@@ -23,6 +23,7 @@ import {
 import type { HighlightsResponse } from "@/features/highlights/types";
 import type { NearbyResponse } from "@/features/shops/types";
 import type { ShopCategory } from "@/features/shops/categories";
+import { filterNearbyShops } from "@/features/shops/filter";
 import { findCityForCoords } from "@/features/area/cities";
 
 const NearbyMap = dynamic(() => import("@/components/map/NearbyMap").then((m) => m.NearbyMap), {
@@ -114,6 +115,7 @@ export default function NearbyPage() {
   const [prefsHydrated, setPrefsHydrated] = useState(false);
   const [activity, setActivity] = useState<HighlightsResponse | null>(null);
   const [category, setCategory] = useState<ShopCategory | "all">("all");
+  const [query, setQuery] = useState("");
   const dragRef = useRef<{
     startY: number;
     startHeight: number;
@@ -237,11 +239,10 @@ export default function NearbyPage() {
       .sort((a, b) => a.distance_m - b.distance_m);
   }, [data, effectiveRadius]);
 
-  const displayedShops = useMemo(() => {
-    return category === "all"
-      ? shopsInRadius
-      : shopsInRadius.filter((s) => s.category === category);
-  }, [shopsInRadius, category]);
+  const displayedShops = useMemo(
+    () => filterNearbyShops(shopsInRadius, category, query),
+    [shopsInRadius, category, query],
+  );
 
   const peopleChoice = useMemo(() => {
     if (!data) return null;
@@ -569,12 +570,14 @@ export default function NearbyPage() {
         }
       >
         <ShopsList
-          shops={displayedShops}
+          shops={shopsInRadius}
           language={language}
           selectedShopId={selectedShopId}
           reviewsSignal={shopReviewSignal}
           category={category}
           onCategoryChange={setCategory}
+          query={query}
+          onQueryChange={setQuery}
         />
       </NearbySidebar>
 
@@ -885,12 +888,14 @@ export default function NearbyPage() {
 
               <div className="mt-4">
                 <ShopsList
-                  shops={displayedShops}
+                  shops={shopsInRadius}
                   language={language}
                   selectedShopId={selectedShopId}
                   reviewsSignal={shopReviewSignal}
                   category={category}
                   onCategoryChange={setCategory}
+                  query={query}
+                  onQueryChange={setQuery}
                 />
               </div>
 
