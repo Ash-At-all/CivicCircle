@@ -9,9 +9,11 @@ type SaveShopInput = Omit<SavedShop, "savedAt">;
 export function SaveShopButton({
   shop,
   className = "",
+  iconOnly = false,
 }: {
   shop: SaveShopInput;
   className?: string;
+  iconOnly?: boolean;
 }) {
   const [saved, setSaved] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -24,11 +26,15 @@ export function SaveShopButton({
     return () => window.clearTimeout(id);
   }, [shop.id]);
 
+  const label = saved ? "Saved" : "Save";
+
   return (
     <button
       type="button"
       aria-pressed={hydrated ? saved : undefined}
-      className={`btn btn-sm btn-tertiary gap-1.5 ${saved ? "text-[var(--accent-ember-ink)]" : ""} ${className}`}
+      aria-label={iconOnly ? label : undefined}
+      title={iconOnly ? label : undefined}
+      className={`btn btn-sm btn-tertiary ${iconOnly ? "px-2" : "gap-1.5"} ${saved ? "text-[var(--accent-ember-ink)]" : ""} ${className}`}
       onClick={() => setSaved(toggleSavedShop(shop))}
     >
       {saved ? (
@@ -36,7 +42,7 @@ export function SaveShopButton({
       ) : (
         <Bookmark className="h-4 w-4" strokeWidth={1.8} />
       )}
-      <span>{saved ? "Saved" : "Save"}</span>
+      {iconOnly ? <span className="sr-only">{label}</span> : <span>{label}</span>}
     </button>
   );
 }

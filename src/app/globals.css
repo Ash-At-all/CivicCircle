@@ -1013,6 +1013,20 @@ input[type="checkbox"] {
   background: var(--surface-card);
 }
 
+.field-dark {
+  background: var(--surface-card);
+  border-color: var(--hairline);
+  color: var(--ink);
+}
+
+.field-dark:focus,
+.field-dark:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+  background: var(--surface-card);
+}
+
 .field-lg {
   min-height: 44px;
   padding: 10px 16px;

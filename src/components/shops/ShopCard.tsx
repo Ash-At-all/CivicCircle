@@ -1,7 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Star, MessageSquareText, ChevronDown, Loader2 } from "lucide-react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
+import {
+  Star,
+  MessageSquareText,
+  Loader2,
+  Phone,
+  Share2,
+  Navigation,
+  ExternalLink,
+  Flag,
+  Store,
+  UtensilsCrossed,
+  ShoppingBasket,
+  Pill,
+  HeartPulse,
+  GraduationCap,
+  Wrench,
+  Scissors,
+  Hammer,
+  Shirt,
+  Smartphone,
+  Bus,
+} from "lucide-react";
 import { SaveShopButton } from "@/components/saved/save-shop-button";
 import { formatDistance, sourceLabel } from "@/features/shops/format";
 import { SHOP_CATEGORY_LABELS, type ShopCategory } from "@/features/shops/categories";
@@ -25,6 +46,22 @@ const ISSUE_OPTIONS = [
   "Closed or moved",
   "Other",
 ] as const;
+
+const CATEGORY_ICONS: Record<string, ComponentType<{ className?: string; strokeWidth?: number }>> = {
+  food: UtensilsCrossed,
+  grocery: ShoppingBasket,
+  pharmacy: Pill,
+  health: HeartPulse,
+  education: GraduationCap,
+  services: Wrench,
+  repair: Wrench,
+  salon: Scissors,
+  hardware: Hammer,
+  clothing: Shirt,
+  electronics: Smartphone,
+  transport: Bus,
+  other: Store,
+};
 
 function StarRow({
   value,
@@ -289,32 +326,59 @@ export function ShopCard({
     ? `${ratingSummary.average.toFixed(1)} ★ (${ratingSummary.count})`
     : "No ratings yet";
 
+  const CategoryIcon = CATEGORY_ICONS[shop.category] || Store;
+
   return (
     <article
       id={`shop-${shop.id}`}
       tabIndex={-1}
-      className={`rounded-[var(--radius-lg)] border bg-[var(--surface)] p-4 transition-colors ${
+      className={`rounded-[var(--radius-md)] border bg-[var(--surface)] p-4 transition-colors ${
         highlighted
           ? "border-[var(--hairline-strong)]"
           : "border-[var(--hairline)] hover:border-[var(--hairline-strong)]"
       }`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-[15px] font-medium tracking-[0.1px] text-[var(--ink)]" lang={language === "hi" ? "hi" : "en"}>
-            {primaryName}
-            {secondaryName ? (
-              <span className="ml-2 text-[13px] font-normal text-[var(--mute)]" lang={language === "hi" ? "en" : "hi"}>
-                {secondaryName}
-              </span>
-            ) : null}
-          </h3>
-          <p className="mt-1 text-[12px] text-[var(--ash)]">{category}</p>
+      <div className="flex items-start gap-3">
+        <div
+          className="flex h-12 w-12 flex-none items-center justify-center rounded-[var(--radius-md)] bg-[var(--surface-elevated)] text-[var(--mute)]"
+          aria-hidden="true"
+        >
+          <CategoryIcon className="h-5 w-5" strokeWidth={1.8} />
         </div>
-        <span className="badge flex-none">{sourceLabel(shop.source)}</span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <h3
+              className="text-[15px] font-medium tracking-[0.1px] text-[var(--ink)]"
+              lang={language === "hi" ? "hi" : "en"}
+            >
+              {primaryName}
+              {secondaryName ? (
+                <span
+                  className="ml-2 text-[13px] font-normal text-[var(--mute)]"
+                  lang={language === "hi" ? "en" : "hi"}
+                >
+                  {secondaryName}
+                </span>
+              ) : null}
+            </h3>
+            <span className="badge flex-none">{sourceLabel(shop.source)}</span>
+          </div>
+
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center rounded-[var(--radius-full)] bg-[var(--surface-elevated)] px-2 py-0.5 text-[11px] text-[var(--body-text)]">
+              {category}
+            </span>
+            <span
+              className="inline-flex items-center rounded-[var(--radius-full)] bg-[var(--primary)] px-2 py-0.5 text-[11px] font-medium text-[var(--on-primary)]"
+              aria-label={`Approximate distance from your area centre: ${formatDistance(shop.distance_m)}`}
+            >
+              {formatDistance(shop.distance_m)}
+            </span>
+          </div>
+        </div>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] px-2.5 py-1 text-[12px] text-[var(--body-text)]">
           <StarRow value={ratingSummary?.average ?? null} interactive={false} />
           <span className="tabular-nums text-[var(--mute)]">{ratingLoading ? "…" : ratingText}</span>
@@ -326,43 +390,53 @@ export function ShopCard({
 
       <p className="mt-2 text-[13px] text-[var(--body-text)]">{shop.address || "Address not listed"}</p>
       <p className="mt-1 text-[12px] tracking-[0.2px] text-[var(--mute)]">
-        <span aria-label={`Approximate distance from your area centre: ${formatDistance(shop.distance_m)}`}>
-          {formatDistance(shop.distance_m)} from your area centre
-        </span>
-      </p>
-      <p className="mt-1 text-[12px] tracking-[0.2px] text-[var(--mute)]">
         Hours: {shop.opening_hours || "Not listed"}
       </p>
       {shop.phone ? (
         <p className="mt-1 text-[12px] tracking-[0.2px] text-[var(--mute)]">Phone: {shop.phone}</p>
       ) : null}
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <a
+          href={mapsDirectionsUrl}
+          target="_blank"
+          rel="nofollow noopener noreferrer"
+          className="btn btn-sm btn-primary gap-1.5"
+        >
+          <Navigation className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+          Directions
+        </a>
         {shop.phone ? (
-          <a href={`tel:${shop.phone}`} className="btn btn-sm btn-tertiary">
-            Call
+          <a
+            href={`tel:${shop.phone}`}
+            className="btn btn-sm btn-tertiary !px-2"
+            aria-label={`Call ${primaryName}`}
+            title="Call"
+          >
+            <Phone className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
           </a>
         ) : null}
         <a
           href={mapsViewUrl}
           target="_blank"
           rel="nofollow noopener noreferrer"
-          className="btn btn-sm btn-tertiary"
+          className="btn btn-sm btn-tertiary !px-2"
+          aria-label={`Open ${primaryName} in Maps`}
+          title="Open in Maps"
         >
-          Open in Maps
+          <ExternalLink className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
         </a>
-        <a
-          href={mapsDirectionsUrl}
-          target="_blank"
-          rel="nofollow noopener noreferrer"
-          className="btn btn-sm btn-primary"
+        <button
+          type="button"
+          className="btn btn-sm btn-tertiary !px-2"
+          onClick={() => void shareShop()}
+          aria-label={`Share ${primaryName}`}
+          title="Share"
         >
-          Directions
-        </a>
-        <button type="button" className="btn btn-sm btn-tertiary" onClick={() => void shareShop()}>
-          Share
+          <Share2 className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
         </button>
         <SaveShopButton
+          iconOnly
           shop={{
             id: shop.id,
             name: shop.name,
@@ -379,27 +453,29 @@ export function ShopCard({
         />
         <button
           type="button"
-          className="btn btn-sm btn-secondary"
+          className="btn btn-sm btn-tertiary !px-2"
           onClick={() => {
             setReviewsOpen((v) => !v);
             setReviewNotice(null);
           }}
           aria-expanded={reviewsOpen}
+          aria-label={`${reviewsOpen ? "Hide" : "Show"} reviews for ${primaryName}`}
+          title="Reviews"
         >
-          <MessageSquareText className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
-          Reviews
-          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${reviewsOpen ? "rotate-180" : ""}`} strokeWidth={1.8} aria-hidden="true" />
+          <MessageSquareText className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
         </button>
         <button
           type="button"
-          className="btn btn-sm btn-secondary text-[var(--mute)]"
+          className="btn btn-sm btn-tertiary !px-2 text-[var(--mute)]"
           onClick={() => {
             setNotice(null);
             setReportOpen((v) => !v);
           }}
           aria-expanded={reportOpen}
+          aria-label={`Report info for ${primaryName}`}
+          title="Report info"
         >
-          Report info
+          <Flag className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
         </button>
       </div>
 

@@ -17,9 +17,9 @@ const RECENT_SHOP_SEARCHES_KEY = "civiccircle-shop-searches";
 const CHIP_BASE =
   "inline-flex min-h-8 flex-none items-center gap-1.5 rounded-[var(--radius-full)] border px-3 text-[12px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40";
 const CHIP_ACTIVE =
-  "border-[var(--hairline-strong)] bg-[var(--surface-card)] text-[var(--ink)]";
+  "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]";
 const CHIP_IDLE =
-  "border-[var(--hairline)] bg-[var(--surface-elevated)] text-[var(--mute)] hover:text-[var(--ink)]";
+  "border-[var(--hairline)] bg-[var(--surface-card)] text-[var(--mute)] hover:text-[var(--ink)]";
 
 export function ShopsList({
   shops,
@@ -122,7 +122,7 @@ export function ShopsList({
           className={`${CHIP_BASE} ${category === "all" ? CHIP_ACTIVE : CHIP_IDLE}`}
         >
           All
-          <span className="tabular-nums text-[11px] text-[var(--ash)]">{shops.length}</span>
+          <span className="tabular-nums text-[11px] opacity-70">{shops.length}</span>
         </button>
         {SHOP_CATEGORIES.map((c) => {
           const count = categoryCounts[c];
@@ -137,7 +137,7 @@ export function ShopsList({
               className={`${CHIP_BASE} ${active ? CHIP_ACTIVE : CHIP_IDLE}`}
             >
               {SHOP_CATEGORY_LABELS[c]}
-              <span className="tabular-nums text-[11px] text-[var(--ash)]">{count}</span>
+              <span className="tabular-nums text-[11px] opacity-70">{count}</span>
             </button>
           );
         })}
@@ -159,7 +159,7 @@ export function ShopsList({
           Search
           <input
             type="search"
-            className="field mt-1"
+            className="field field-dark mt-1"
             placeholder="Search name or address"
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
