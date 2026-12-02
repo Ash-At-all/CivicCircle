@@ -97,3 +97,14 @@ Use on a migrated Supabase environment with required env vars configured. Record
 - [ ] An empty board shows `No posts in <Board> yet` with **Create post** and a secondary **See General** / **Explore nearby** action
 - [ ] Post header shows the post's area and a granular time (`Just now`, `26m ago`, `3h ago`, `Yesterday`, `4d ago`)
 - [ ] First visit shows the **How CivicCircle works** card; **Got it**/close hides it and stores `civiccircle-tour-seen=true`; **How it works** in the hero reopens it
+
+## 12. Nearby redesign layout and discovery (this release)
+- [x] Desktop (≥1024px) shows left sidebar + map in row 1 and chat strip in row 2; mobile keeps map + bottom sheet
+- [x] Sidebar shows locality name, radius chips (500 m, 1 km, 2 km, 5 km), and `N places within <radius>` from the real `/api/area/nearby` payload; radius change updates count and map circle together
+- [x] Category chips use the in-radius shop counts from real data; count-0 chips are disabled; list shows name, category, distance, and real hours only
+- [x] Map markers use category SVG icons (no emoji) with clustered member counts; represented pins match the list count for the visible radius
+- [x] Out-of-radius shops are hidden; map fits the radius circle so pins and list contents stay in sync
+- [x] Chat strip shows `Area Chat · N online nearby` from real presence data; falls back to `Join local chat` when nobody is active
+- [x] Desktop chat opens in a right-side drawer; mobile chat stays in the bottom sheet
+- [ ] Regression pass: radius, category, search, map zoom/cluster, chat strip, drawer at 390px and desktop before release
+
