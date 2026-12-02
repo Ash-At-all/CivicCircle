@@ -11,6 +11,7 @@ import { NotificationBell } from "@/components/notifications/notification-bell";
 import { HighlightsStrip, type HighlightItem } from "@/components/highlights/highlights-strip";
 import { NearbySidebar } from "@/components/nearby/nearby-sidebar";
 import { RadiusChips } from "@/components/nearby/radius-chips";
+import { useMediaQuery } from "@/lib/use-media-query";
 import type { MapLanguage } from "@/components/map/NearbyMap";
 import {
   DEFAULT_RADIUS_M,
@@ -109,6 +110,7 @@ export default function NearbyPage() {
   const [selectedShopId, setSelectedShopId] = useState<string | null>(null);
   const [shopReviewSignal, setShopReviewSignal] = useState(0);
   const [tab, setTab] = useState<"shops" | "chat">("shops");
+  const [chatOpen, setChatOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showRadiusPrompt, setShowRadiusPrompt] = useState(false);
   const [dragHeight, setDragHeight] = useState<number | null>(null);
@@ -126,6 +128,7 @@ export default function NearbyPage() {
   } | null>(null);
   const suppressClickRef = useRef(false);
   const effectiveSnap: SheetSnap = tab === "chat" && snap === "peek" ? "mid" : snap;
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
   const handleSheetActive = useCallback(() => {
     setSnap("full");
   }, []);
@@ -248,6 +251,11 @@ export default function NearbyPage() {
     if (!data) return null;
     return choosePeopleRadius(data.people || []);
   }, [data]);
+
+  const onlineNearby = useMemo(() => {
+    if (!data) return 0;
+    return data.people.find((bucket) => bucket.radius_m === effectiveRadius)?.active_people ?? 0;
+  }, [data, effectiveRadius]);
 
   const nearbyHighlights = useMemo<HighlightItem[]>(() => {
     const items: HighlightItem[] = [];
@@ -409,6 +417,12 @@ export default function NearbyPage() {
     else if (snap === "peek") setSnap("mid");
   }
 
+  function openChat() {
+    setTab("chat");
+    setSnap("full");
+    setChatOpen(true);
+  }
+
   function beginSheetDrag(e: React.PointerEvent) {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
@@ -543,7 +557,7 @@ export default function NearbyPage() {
       : `Chat in ${data.localityName || "your area"}`;
 
   return (
-    <main className="relative h-[100dvh] w-full overflow-hidden bg-[var(--canvas)] lg:grid lg:grid-cols-[380px_minmax(0,1fr)]">
+    <main className="relative h-[100dvh] w-full overflow-hidden bg-[var(--canvas)] lg:grid lg:grid-cols-[380px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)_auto]">
       <NearbySidebar
         localityName={data.localityName || "Your area"}
         cityName={data.cityName}
@@ -560,7 +574,7 @@ export default function NearbyPage() {
             <button
               type="button"
               className="btn btn-secondary mb-3 min-h-[40px] w-full justify-center text-[13px]"
-              onClick={() => onTabChange("chat")}
+              onClick={openChat}
             >
               <MessageCircle className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
               Open area chat
@@ -760,7 +774,7 @@ export default function NearbyPage() {
       <section
         id="nearby-sheet"
         aria-label="Nearby area"
-        className={`absolute inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-3xl flex-col rounded-t-[var(--radius-2xl)] border border-b-0 border-[var(--hairline)] bg-[var(--surface)] ${tab === "shops" ? "lg:hidden" : ""}`}
+        className="absolute inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-3xl flex-col rounded-t-[var(--radius-2xl)] border border-b-0 border-[var(--hairline)] bg-[var(--surface)] lg:hidden"
         style={{
           height: `${sheetHeight}dvh`,
           transition: dragHeight != null ? "none" : "height 280ms cubic-bezier(0.22, 1, 0.36, 1)",
@@ -913,7 +927,7 @@ export default function NearbyPage() {
                 </div>
               ))}
             </div>
-          ) : data.areaIds ? (
+          ) : tab === "chat" && !chatOpen && data.areaIds ? (
             <div className="mt-2 h-full min-h-0 pb-2">
               <AreaChat
                 areaIds={data.areaIds}
@@ -935,6 +949,72 @@ export default function NearbyPage() {
         </div>
       </section>
       </div>
+
+      <div className="hidden items-center justify-between gap-4 border-t border-[var(--hairline)] bg-[var(--surface)] px-4 py-2.5 lg:col-span-2 lg:row-start-2 lg:flex">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 flex-none items-center justify-center rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] text-[var(--ink)]">
+            <MessageCircle className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
+          </span>
+          <p className="truncate text-[13px] text-[var(--mute)]">
+            <span className="font-medium text-[var(--ink)]">Area Chat</span>
+            {onlineNearby > 0 ? <> · {onlineNearby} online nearby</> : null}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openChat}
+          className="btn btn-secondary min-h-[36px] flex-none justify-center px-4 text-[13px]"
+        >
+          {onlineNearby > 0 ? "Open chat" : "Join local chat"}
+        </button>
+      </div>
+
+      {chatOpen && isDesktop ? (
+      <aside
+        aria-label="Area chat"
+        className="fixed inset-y-0 right-0 z-30 hidden w-[380px] max-w-[calc(100vw-2rem)] flex-col border-l border-[var(--hairline)] bg-[var(--surface)] lg:flex"
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--hairline)] px-4 py-4">
+          <div className="min-w-0">
+            <p className="dateline mb-2">
+              <span className="dateline-mark" aria-hidden="true" />
+              Area chat
+            </p>
+            <h2 className="truncate font-display text-[22px] leading-tight text-[var(--ink)]">
+              {data.localityName || "Your area"}
+            </h2>
+          </div>
+          <button
+            type="button"
+            className="flex h-9 w-9 flex-none items-center justify-center rounded-[var(--radius-sm)] text-[var(--mute)] transition-colors hover:bg-[var(--surface-card)] hover:text-[var(--ink)]"
+            aria-label="Close area chat"
+            onClick={() => setChatOpen(false)}
+          >
+            <X className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 px-4 pb-4 pt-2">
+          {data.areaIds ? (
+            <AreaChat
+              areaIds={data.areaIds}
+              localityName={data.localityName || "Your area"}
+              showPresence={Boolean(data.showPresence)}
+              onPresenceChange={async (next) => {
+                await togglePresence(next);
+              }}
+              onSheetActive={handleSheetActive}
+              onClearArea={() => {
+                setSettingsOpen(false);
+                setChatOpen(false);
+                void clearArea();
+              }}
+            />
+          ) : (
+            <p className="mt-4 text-[13px] text-[var(--mute)]">Set your area to use chat.</p>
+          )}
+        </div>
+      </aside>
+      ) : null}
 
       {showRadiusPrompt ? (
         <div
