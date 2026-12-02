@@ -101,10 +101,13 @@ Use on a migrated Supabase environment with required env vars configured. Record
 ## 12. Nearby redesign layout and discovery (this release)
 - [x] Desktop (≥1024px) shows left sidebar + map in row 1 and chat strip in row 2; mobile keeps map + bottom sheet
 - [x] Sidebar shows locality name, radius chips (500 m, 1 km, 2 km, 5 km), and `N places within <radius>` from the real `/api/area/nearby` payload; radius change updates count and map circle together
-- [x] Category chips use the in-radius shop counts from real data; count-0 chips are disabled; list shows name, category, distance, and real hours only
+- [x] Sidebar styling uses existing dark tokens: canvas sidebar background, uppercase dateline, green active radius chip with black text, neutral inactive chips
+- [x] Category chips use the in-radius shop counts from real data; count-0 chips are disabled; selected chip is green/black and unselected chips use dark card styling
+- [x] Shop search input uses dark field styling with green focus ring; list shows name, category, distance, and real hours only
+- [x] Shop cards use 8px radius, category icon thumbnail fallback, category/distance pills (green distance pill with black text), primary green Directions action, and icon actions
 - [x] Map markers use category SVG icons (no emoji) with clustered member counts; represented pins match the list count for the visible radius
 - [x] Out-of-radius shops are hidden; map fits the radius circle so pins and list contents stay in sync
-- [x] Chat strip shows `Area Chat · N online nearby` from real presence data; falls back to `Join local chat` when nobody is active
+- [x] Desktop chat strip shows a dark card with green accent, green/grey presence dot, `Area Chat · N online nearby` from real presence data, and falls back to `Join local chat` when nobody is active
 - [x] Desktop chat opens in a right-side drawer; mobile chat stays in the bottom sheet
-- [ ] Regression pass: radius, category, search, map zoom/cluster, chat strip, drawer at 390px and desktop before release
+- [x] Visual QA: verified at 390px, 1024px, and 1440px for no horizontal overflow and key nearby styling; contrast checked (green on dark surfaces passes ≥4.5:1, black on green passes). Full data regression (real shops, map zoom/cluster, drawer interactions) still recommended before release
 
