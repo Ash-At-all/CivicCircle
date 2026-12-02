@@ -1,14 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Film, Loader2, Search, X } from "lucide-react";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { processImage } from "@/lib/client-image";
 import {
+  AREA_GIF_PREFIX,
   AREA_SCOPES,
+  parseAreaGifUrl,
   roomCountMessage,
   scopeLabel,
   type AreaChatMessage,
+  type AreaGifResult,
   type AreaMessagesPage,
   type AreaScope,
 } from "@/features/area/chat";
@@ -122,6 +127,11 @@ export function AreaChat({
   const [composerError, setComposerError] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ url: string; handle: string } | null>(null);
   const [failedPhotoUrls, setFailedPhotoUrls] = useState<Set<string>>(new Set());
+  const [gifOpen, setGifOpen] = useState(false);
+  const [gifQuery, setGifQuery] = useState("");
+  const [gifs, setGifs] = useState<AreaGifResult[]>([]);
+  const [gifLoading, setGifLoading] = useState(false);
+  const [gifError, setGifError] = useState<string | null>(null);
 
   const markPhotoFailed = useCallback((url: string) => {
     setFailedPhotoUrls((current) => {
@@ -139,6 +149,8 @@ export function AreaChat({
   const photoPreviewRef = useRef<string | null>(null);
   const pendingPhotoBlobsRef = useRef<Record<string, Blob>>({});
   const pendingPhotoUrlsRef = useRef<Record<string, string>>({});
+  const gifRequestRef = useRef(0);
+  const lastGifQueryRef = useRef<string | null>(null);
   const photoPollRef = useRef<number | null>(null);
   const stickToBottomRef = useRef(true);
   const seenIdsRef = useRef<Record<AreaScope, Set<string>>>({
@@ -234,6 +246,47 @@ export function AreaChat({
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }
+
+  const loadGifs = useCallback(async (query: string) => {
+    const requestId = ++gifRequestRef.current;
+    setGifLoading(true);
+    setGifError(null);
+    try {
+      const params = new URLSearchParams();
+      if (query) params.set("q", query);
+      const search = params.toString();
+      const res = await fetch(`/api/giphy${search ? `?${search}` : ""}`, { cache: "no-store" });
+      const data = (await res.json().catch(() => null)) as
+        | { gifs?: AreaGifResult[]; error?: string }
+        | null;
+      if (requestId !== gifRequestRef.current) return;
+      if (!res.ok) {
+        setGifError(data?.error || "Could not load GIFs.");
+        setGifs([]);
+        return;
+      }
+      setGifs(Array.isArray(data?.gifs) ? data.gifs : []);
+      lastGifQueryRef.current = query;
+    } catch {
+      if (requestId !== gifRequestRef.current) return;
+      setGifError("Could not load GIFs. Check your connection and try again.");
+      setGifs([]);
+    } finally {
+      if (requestId === gifRequestRef.current) setGifLoading(false);
+    }
+  }, []);
+
+  // Load trending GIFs when the sheet opens, then debounce typed searches.
+  useEffect(() => {
+    if (!gifOpen) return;
+    const term = gifQuery.trim();
+    if (term.length === 1) return;
+    if (lastGifQueryRef.current === term) return;
+    const handle = window.setTimeout(() => {
+      void loadGifs(term);
+    }, term ? 450 : 0);
+    return () => window.clearTimeout(handle);
+  }, [gifOpen, gifQuery, loadGifs]);
 
   const fetchMessages = useCallback(
     async (targetScope: AreaScope, cursor?: string | null, mode: "initial" | "older" | "poll" = "initial") => {
@@ -624,6 +677,12 @@ export function AreaChat({
     }
   }
 
+  async function selectGif(gif: AreaGifResult) {
+    if (!online || photo) return;
+    setGifOpen(false);
+    await sendMessage(`${AREA_GIF_PREFIX}${gif.url}`);
+  }
+
   async function toggleMute() {
     setBusyAction("mute");
     try {
@@ -830,6 +889,7 @@ export function AreaChat({
         <ul className="space-y-2.5">
           {orderedMessages.map((message) => {
             const mine = viewerId != null && message.authorId === viewerId;
+            const gifUrl = message.deleted ? null : parseAreaGifUrl(message.body);
             return (
               <li key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                 <div className={`flex max-w-[86%] flex-col ${mine ? "items-end" : "items-start"}`}>
@@ -900,6 +960,15 @@ export function AreaChat({
                         <div className="whitespace-pre-wrap break-words px-3 py-2 text-[14px] leading-relaxed">
                           Message removed.
                         </div>
+                      ) : gifUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={gifUrl}
+                          alt="GIF"
+                          loading="lazy"
+                          draggable={false}
+                          className="block max-h-56 w-auto max-w-full object-cover"
+                        />
                       ) : message.body ? (
                         <div className="whitespace-pre-wrap break-words px-3 py-2 text-[14px] leading-relaxed">
                           {message.body}
@@ -965,7 +1034,14 @@ export function AreaChat({
                       className="block max-h-56 w-auto max-w-full object-cover"
                     />
                   ) : null}
-                  {pending.body ? (
+                  {parseAreaGifUrl(pending.body) ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={parseAreaGifUrl(pending.body) as string}
+                      alt="GIF"
+                      className="block max-h-56 w-auto max-w-full object-cover"
+                    />
+                  ) : pending.body ? (
                     <div className="whitespace-pre-wrap break-words px-3 py-2 text-[14px] leading-relaxed">
                       {pending.body}
                     </div>
@@ -1054,6 +1130,16 @@ export function AreaChat({
                   <circle cx="12" cy="13.5" r="3.2" />
                 </svg>
               )}
+            </button>
+            <button
+              type="button"
+              className="flex h-9 w-9 flex-none items-center justify-center rounded-[var(--radius-sm)] border border-[var(--hairline)] text-[var(--mute)] transition-colors hover:border-[var(--hairline-strong)] hover:text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => setGifOpen(true)}
+              disabled={!online || Boolean(photo)}
+              aria-label="Search GIFs"
+              title="Search GIFs"
+            >
+              <Film className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
             </button>
             <label className="sr-only" htmlFor="area-chat-input">
               Message
@@ -1190,6 +1276,101 @@ export function AreaChat({
           </div>
         </div>
       ) : null}
+
+      {gifOpen && typeof document !== "undefined"
+        ? createPortal(
+            <>
+              <button
+                type="button"
+                aria-label="Close GIF search"
+                className="fixed inset-0 z-[80] cursor-default bg-black/60"
+                onClick={() => setGifOpen(false)}
+              />
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Search GIFs"
+                className="fixed inset-x-0 bottom-0 z-[81] mx-auto flex max-h-[78dvh] w-full max-w-[820px] flex-col rounded-t-[var(--radius-2xl)] border-t border-[var(--hairline)] bg-[var(--surface)] pb-[max(env(safe-area-inset-bottom),12px)]"
+              >
+                <span
+                  className="mx-auto mt-2 h-1 w-10 rounded-full bg-[var(--hairline-strong)]"
+                  aria-hidden="true"
+                />
+
+                <div className="flex items-center gap-2 px-4 pb-2 pt-3">
+                  <div className="relative flex-1">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ash)]"
+                      strokeWidth={1.8}
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={gifQuery}
+                      onChange={(e) => setGifQuery(e.target.value)}
+                      placeholder="Search GIFs"
+                      className="field h-10 min-h-0 w-full has-icon-left has-icon-right"
+                      aria-label="Search GIFs"
+                    />
+                    {gifLoading ? (
+                      <Loader2
+                        className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[var(--ash)]"
+                        strokeWidth={1.8}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setGifOpen(false)}
+                    className="flex h-10 w-10 flex-none items-center justify-center rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+                    aria-label="Close"
+                  >
+                    <X className="h-4 w-4" strokeWidth={1.8} />
+                  </button>
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-2">
+                  {gifError ? (
+                    <p className="py-8 text-center text-[13px] text-[var(--mute)]">{gifError}</p>
+                  ) : gifLoading && gifs.length === 0 ? (
+                    <div className="flex h-40 items-center justify-center text-[var(--mute)]">
+                      <Loader2 className="h-5 w-5 animate-spin" strokeWidth={1.8} />
+                    </div>
+                  ) : gifs.length === 0 ? (
+                    <p className="py-8 text-center text-[13px] text-[var(--mute)]">No GIFs found.</p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      {gifs.map((gif) => (
+                        <button
+                          key={gif.id}
+                          type="button"
+                          disabled={!online || photoBusy}
+                          onClick={() => void selectGif(gif)}
+                          className="relative overflow-hidden rounded-[12px] border border-[var(--hairline)] bg-[var(--surface-card)] transition-opacity hover:opacity-90 disabled:opacity-60"
+                          aria-label={`Send ${gif.title}`}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={gif.preview}
+                            alt={gif.title}
+                            loading="lazy"
+                            className="h-32 w-full object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <p className="px-4 pb-1 pt-2 text-center text-[12px] tracking-[0.3px] text-[var(--ash)]">
+                  Powered by GIPHY
+                </p>
+              </div>
+            </>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

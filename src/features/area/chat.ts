@@ -4,6 +4,33 @@ export type AreaScope = (typeof AREA_SCOPES)[number];
 export const MAX_AREA_MESSAGE_LENGTH = 500;
 export const MAX_LINKS_PER_MESSAGE = 2;
 
+export const AREA_GIF_PREFIX = "gif::";
+const GIPHY_MEDIA_HOST = /^media\d*\.giphy\.com$/;
+
+export type AreaGifResult = {
+  id: string;
+  title: string;
+  preview: string;
+  url: string;
+  width: number;
+  height: number;
+};
+
+// GIF messages store the media URL in the body behind a prefix. Only Giphy
+// media hosts are rendered, so a hand-crafted body cannot load another site.
+export function parseAreaGifUrl(body: string): string | null {
+  if (!body.startsWith(AREA_GIF_PREFIX)) return null;
+  const raw = body.slice(AREA_GIF_PREFIX.length).trim();
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:") return null;
+    if (!GIPHY_MEDIA_HOST.test(url.hostname)) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 export type AreaChatMessage = {
   id: string;
   clientId: string | null;
