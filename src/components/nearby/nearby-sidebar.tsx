@@ -27,11 +27,11 @@ export function NearbySidebar({
   return (
     <aside
       aria-label="Nearby places"
-      className="hidden min-h-0 flex-col border-r border-[var(--hairline)] bg-[var(--surface)] lg:flex"
+      className="hidden min-h-0 flex-col border-r border-[var(--hairline)] bg-[var(--canvas)] lg:flex"
     >
       <div className="flex items-start justify-between gap-3 border-b border-[var(--hairline)] px-4 py-4">
         <div className="min-w-0">
-          <p className="dateline mb-2">
+          <p className="dateline mb-2 uppercase">
             <span className="dateline-mark" aria-hidden="true" />
             Nearby
           </p>

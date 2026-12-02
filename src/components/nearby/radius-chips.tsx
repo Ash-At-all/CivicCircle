@@ -27,8 +27,8 @@ export function RadiusChips({
             onClick={() => onChange(radius)}
             className={`inline-flex min-h-8 items-center rounded-[var(--radius-full)] border px-3 text-[12px] font-medium transition-colors ${
               active
-                ? "border-[var(--hairline-strong)] bg-[var(--surface-card)] text-[var(--ink)]"
-                : "border-[var(--hairline)] bg-[var(--surface-elevated)] text-[var(--mute)] hover:text-[var(--ink)]"
+                ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]"
+                : "border-[var(--hairline)] bg-transparent text-[var(--mute)] hover:text-[var(--ink)]"
             }`}
           >
             {formatRadiusLabel(radius)}
