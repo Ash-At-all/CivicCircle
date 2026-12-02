@@ -9,6 +9,8 @@ import { AreaChat } from "@/components/area/area-chat";
 import { ShopsList } from "@/components/shops/ShopsList";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { HighlightsStrip, type HighlightItem } from "@/components/highlights/highlights-strip";
+import { NearbySidebar } from "@/components/nearby/nearby-sidebar";
+import { RadiusChips } from "@/components/nearby/radius-chips";
 import type { MapLanguage } from "@/components/map/NearbyMap";
 import {
   DEFAULT_RADIUS_M,
@@ -228,14 +230,18 @@ export default function NearbyPage() {
 
   const effectiveRadius = selectedRadius ?? DEFAULT_RADIUS_M;
 
-  const displayedShops = useMemo(() => {
+  const shopsInRadius = useMemo(() => {
     if (!data) return [];
-    const byRadius = [...data.shops]
+    return [...data.shops]
       .filter((s) => s.distance_m <= effectiveRadius)
       .sort((a, b) => a.distance_m - b.distance_m);
-    const byCategory = category === "all" ? byRadius : byRadius.filter((s) => s.category === category);
-    return byCategory;
-  }, [data, effectiveRadius, category]);
+  }, [data, effectiveRadius]);
+
+  const displayedShops = useMemo(() => {
+    return category === "all"
+      ? shopsInRadius
+      : shopsInRadius.filter((s) => s.category === category);
+  }, [shopsInRadius, category]);
 
   const peopleChoice = useMemo(() => {
     if (!data) return null;
@@ -245,10 +251,10 @@ export default function NearbyPage() {
   const nearbyHighlights = useMemo<HighlightItem[]>(() => {
     const items: HighlightItem[] = [];
 
-    if (displayedShops.length > 0) {
+    if (shopsInRadius.length > 0) {
       items.push({
         id: "places",
-        title: `${displayedShops.length} ${displayedShops.length === 1 ? "place" : "places"} nearby`,
+        title: `${shopsInRadius.length} ${shopsInRadius.length === 1 ? "place" : "places"} nearby`,
         detail: `Within ${formatRadiusLabel(effectiveRadius)} of your area centre`,
         icon: "store",
         accent: "blue",
@@ -277,7 +283,7 @@ export default function NearbyPage() {
     }
 
     return items;
-  }, [displayedShops, effectiveRadius, activity, data]);
+  }, [shopsInRadius, effectiveRadius, activity, data]);
 
   function clearAreaProgress() {
     for (const t of areaProgressTimers.current) window.clearTimeout(t);
@@ -532,12 +538,47 @@ export default function NearbyPage() {
 
   const peekSummary =
     tab === "shops"
-      ? `${displayedShops.length} ${displayedShops.length === 1 ? "place" : "places"} within ${formatRadiusLabel(effectiveRadius)}`
+      ? `${shopsInRadius.length} ${shopsInRadius.length === 1 ? "place" : "places"} within ${formatRadiusLabel(effectiveRadius)}`
       : `Chat in ${data.localityName || "your area"}`;
 
   return (
-    <main className="relative h-[100dvh] w-full overflow-hidden bg-[var(--canvas)]">
-      <div className="nearby-map absolute inset-0">
+    <main className="relative h-[100dvh] w-full overflow-hidden bg-[var(--canvas)] lg:grid lg:grid-cols-[380px_minmax(0,1fr)]">
+      <NearbySidebar
+        localityName={data.localityName || "Your area"}
+        cityName={data.cityName}
+        radiusM={effectiveRadius}
+        onRadiusChange={setSelectedRadius}
+        placeCount={shopsInRadius.length}
+        peopleText={
+          peopleChoice
+            ? peopleMessage(peopleChoice, Boolean(data.showPresence))
+            : "Checking nearby activity..."
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn-secondary mb-3 min-h-[40px] w-full justify-center text-[13px]"
+              onClick={() => onTabChange("chat")}
+            >
+              <MessageCircle className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
+              Open area chat
+            </button>
+            Distances are approximate from your area centre. Map data © OpenStreetMap contributors.
+          </>
+        }
+      >
+        <ShopsList
+          shops={displayedShops}
+          language={language}
+          selectedShopId={selectedShopId}
+          reviewsSignal={shopReviewSignal}
+          category={category}
+          onCategoryChange={setCategory}
+        />
+      </NearbySidebar>
+
+      <div className="nearby-map absolute inset-0 lg:relative lg:col-start-2 lg:row-start-1 lg:inset-auto">
         <NearbyMap
           centroid={data.centroid}
           citySlug={data.citySlug}
@@ -569,15 +610,14 @@ export default function NearbyPage() {
             <span className="h-10 w-10 animate-spin rounded-full border-2 border-[var(--hairline)] border-t-[var(--accent-ember)]" />
           </div>
         ) : null}
-      </div>
 
       {/* Floating top bar */}
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 bg-gradient-to-b from-black/70 via-black/20 to-transparent px-3 pb-16 pt-[max(env(safe-area-inset-top),12px)]">
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 bg-gradient-to-b from-black/70 via-black/20 to-transparent px-3 pb-16 pt-[max(env(safe-area-inset-top),12px)] lg:justify-end">
         <button
           type="button"
-          className="pointer-events-auto flex min-w-0 max-w-[68%] items-center gap-2 rounded-[var(--radius-md)] border border-[var(--hairline-strong)] bg-[var(--surface-card)] p-1.5 pr-3 text-left transition-transform active:scale-[0.99]"
+          className="pointer-events-auto flex min-w-0 max-w-[68%] items-center gap-2 rounded-[var(--radius-md)] border border-[var(--hairline-strong)] bg-[var(--surface-card)] p-1.5 pr-3 text-left transition-transform active:scale-[0.99] lg:hidden"
           onClick={() => setSnap((s) => (s === "peek" ? "mid" : s))}
-          aria-label={`Area ${data.localityName || "Your area"}. ${displayedShops.length} ${displayedShops.length === 1 ? "place" : "places"} within ${formatRadiusLabel(effectiveRadius)}. Tap to show details.`}
+          aria-label={`Area ${data.localityName || "Your area"}. ${shopsInRadius.length} ${shopsInRadius.length === 1 ? "place" : "places"} within ${formatRadiusLabel(effectiveRadius)}. Tap to show details.`}
         >
           <span className="flex h-9 w-9 flex-none items-center justify-center rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] text-[var(--ink)]">
             <MapPin className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
@@ -587,7 +627,7 @@ export default function NearbyPage() {
               {data.localityName || "Your area"}
             </span>
             <span className="block truncate text-[12px] text-[var(--mute)]">
-              {data.cityName} · {displayedShops.length} {displayedShops.length === 1 ? "place" : "places"} · within {formatRadiusLabel(effectiveRadius)}
+              {data.cityName} · {shopsInRadius.length} {shopsInRadius.length === 1 ? "place" : "places"} · within {formatRadiusLabel(effectiveRadius)}
             </span>
           </span>
         </button>
@@ -717,7 +757,7 @@ export default function NearbyPage() {
       <section
         id="nearby-sheet"
         aria-label="Nearby area"
-        className="absolute inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-3xl flex-col rounded-t-[var(--radius-2xl)] border border-b-0 border-[var(--hairline)] bg-[var(--surface)]"
+        className={`absolute inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-3xl flex-col rounded-t-[var(--radius-2xl)] border border-b-0 border-[var(--hairline)] bg-[var(--surface)] ${tab === "shops" ? "lg:hidden" : ""}`}
         style={{
           height: `${sheetHeight}dvh`,
           transition: dragHeight != null ? "none" : "height 280ms cubic-bezier(0.22, 1, 0.36, 1)",
@@ -817,20 +857,23 @@ export default function NearbyPage() {
             </div>
           ) : tab === "shops" && !isResolvingArea ? (
             <>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] px-3 py-1.5 text-[12px] text-[var(--body-text)]">
-                  {data
-                    ? `Showing ${displayedShops.length} ${displayedShops.length === 1 ? "place" : "places"} within ${formatRadiusLabel(effectiveRadius)}`
-                    : "Loading shops..."}
-                </span>
-                <button
-                  type="button"
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] px-3 text-[12px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--hairline-strong)]"
-                  onClick={() => setSettingsOpen(true)}
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.7} aria-hidden="true" />
-                  Radius &amp; area
-                </button>
+              <div className="mt-2">
+                <RadiusChips value={effectiveRadius} onChange={setSelectedRadius} />
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] px-3 py-1.5 text-[12px] text-[var(--body-text)]">
+                    {data
+                      ? `${shopsInRadius.length} ${shopsInRadius.length === 1 ? "place" : "places"} within ${formatRadiusLabel(effectiveRadius)}`
+                      : "Loading shops..."}
+                  </span>
+                  <button
+                    type="button"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] px-3 text-[12px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--hairline-strong)]"
+                    onClick={() => setSettingsOpen(true)}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.7} aria-hidden="true" />
+                    Radius &amp; area
+                  </button>
+                </div>
               </div>
               <p className="mt-2 text-[12px] tracking-[0.2px] text-[var(--mute)]">
                 {peopleChoice ? peopleMessage(peopleChoice, Boolean(data.showPresence)) : "Checking nearby activity..."}
@@ -886,6 +929,7 @@ export default function NearbyPage() {
           )}
         </div>
       </section>
+      </div>
 
       {showRadiusPrompt ? (
         <div
