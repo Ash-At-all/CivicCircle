@@ -6,6 +6,7 @@ import { MapPin, RotateCcw, SlidersHorizontal, Store, MessageCircle, X, ChevronD
 import { AreaConsent, PresenceOptIn } from "@/components/area/area-consent";
 import { AreaPicker } from "@/components/area/area-picker";
 import { AreaChat } from "@/components/area/area-chat";
+import { DefaultLocationBanner } from "@/components/area/default-location-banner";
 import { ShopsList } from "@/components/shops/ShopsList";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { HighlightsStrip, type HighlightItem } from "@/components/highlights/highlights-strip";
@@ -40,6 +41,28 @@ const NearbyMap = dynamic(() => import("@/components/map/NearbyMap").then((m) =>
 
 type Mode = "consent" | "pick";
 type SheetSnap = "peek" | "mid" | "full";
+type AreaIds = { locality: string; ward: string; city: string };
+type AreaSource = "auto" | "manual";
+type SavedArea = { areaIds: AreaIds; localityName: string };
+type PreviewArea = SavedArea & { citySlug: string; h3r8: string; h3r7: string };
+type PickedArea = {
+  name: string;
+  label: string;
+  lat: number;
+  lng: number;
+  city: string;
+  cityName?: string;
+};
+type ResolveAreaResponse = {
+  saved?: boolean;
+  area?: {
+    locality: { id: string; name: string; h3: string };
+    ward: { id: string; name: string; h3: string };
+    city: { id: string; name: string; h3: string; slug: string };
+    centroid: { lat: number; lng: number };
+  };
+  error?: string;
+};
 
 const SNAP_HEIGHTS: Record<SheetSnap, number> = {
   peek: 22,
@@ -118,6 +141,13 @@ export default function NearbyPage() {
   const [activity, setActivity] = useState<HighlightsResponse | null>(null);
   const [category, setCategory] = useState<ShopCategory | "all">("all");
   const [query, setQuery] = useState("");
+  const [areaSource, setAreaSource] = useState<AreaSource>("auto");
+  const [savedArea, setSavedArea] = useState<SavedArea | null>(null);
+  const [previewArea, setPreviewArea] = useState<PreviewArea | null>(null);
+  const [bannerOpen, setBannerOpen] = useState(false);
+  const [bannerNonce, setBannerNonce] = useState(0);
+  const [bannerBusy, setBannerBusy] = useState(false);
+  const [saveToast, setSaveToast] = useState<{ kind: "ok" | "error"; text: string; nonce: number } | null>(null);
   const dragRef = useRef<{
     startY: number;
     startHeight: number;
@@ -191,6 +221,9 @@ export default function NearbyPage() {
     }
     const json = (await res.json()) as NearbyResponse;
     setData(json);
+    if (json.areaIds) {
+      setSavedArea({ areaIds: json.areaIds, localityName: json.localityName || "Your area" });
+    }
     return json;
   }, []);
 
@@ -209,6 +242,9 @@ export default function NearbyPage() {
         }
         const json = (await res.json()) as NearbyResponse;
         setData(json);
+        if (json.areaIds) {
+          setSavedArea({ areaIds: json.areaIds, localityName: json.localityName || "Your area" });
+        }
       } catch {
         if (!controller.signal.aborted) setData(null);
       } finally {
@@ -234,6 +270,18 @@ export default function NearbyPage() {
   }, []);
 
   const effectiveRadius = selectedRadius ?? DEFAULT_RADIUS_M;
+
+  const activeAreaIds = useMemo<AreaIds | null>(
+    () => previewArea?.areaIds ?? savedArea?.areaIds ?? null,
+    [previewArea, savedArea],
+  );
+  const activeLocalityName = previewArea?.localityName ?? savedArea?.localityName ?? "Your area";
+
+  useEffect(() => {
+    if (!saveToast) return;
+    const id = window.setTimeout(() => setSaveToast(null), 4500);
+    return () => window.clearTimeout(id);
+  }, [saveToast]);
 
   const shopsInRadius = useMemo(() => {
     if (!data) return [];
@@ -312,18 +360,48 @@ export default function NearbyPage() {
     setIsResolvingArea(false);
   }
 
-  async function resolveFromCoords(lat: number, lng: number, citySlug: string) {
+  async function resolveFromCoords(
+    lat: number,
+    lng: number,
+    citySlug: string,
+    options: { save: boolean },
+  ) {
     const h3 = await import("h3-js");
     const h3r8 = h3.latLngToCell(lat, lng, 8);
     const h3r7 = h3.cellToParent(h3r8, 7);
     const res = await fetch("/api/area/resolve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ h3r8, h3r7, city: citySlug }),
+      body: JSON.stringify({ h3r8, h3r7, city: citySlug, save: options.save }),
     });
-    const json = await res.json();
+    const json = (await res.json().catch(() => ({}))) as ResolveAreaResponse;
     if (!res.ok) throw new Error(json.error || "Could not set your area.");
-    await loadNearby(selectedRadius ?? DEFAULT_RADIUS_M);
+    if (options.save) await loadNearby(selectedRadius ?? DEFAULT_RADIUS_M);
+    return { json, h3r8, h3r7, citySlug };
+  }
+
+  function previewFromResult(
+    result: Awaited<ReturnType<typeof resolveFromCoords>>,
+    localityName: string,
+  ): PreviewArea | null {
+    const area = result.json.area;
+    if (!area?.locality?.id || !area.ward?.id || !area.city?.id) return null;
+    return {
+      areaIds: {
+        locality: area.locality.id,
+        ward: area.ward.id,
+        city: area.city.id,
+      },
+      localityName: localityName || area.locality.name || "Your area",
+      citySlug: result.citySlug,
+      h3r8: result.h3r8,
+      h3r7: result.h3r7,
+    };
+  }
+
+  function sameAreaIds(a: AreaIds | null | undefined, b: AreaIds | null | undefined) {
+    if (!a || !b) return false;
+    return a.locality === b.locality && a.ward === b.ward && a.city === b.city;
   }
 
   async function locateFromGeolocation() {
@@ -343,7 +421,12 @@ export default function NearbyPage() {
       if (!city) {
         throw new Error("CivicCircle is not available in this city yet.");
       }
-      await resolveFromCoords(position.coords.latitude, position.coords.longitude, city.slug);
+      await resolveFromCoords(position.coords.latitude, position.coords.longitude, city.slug, {
+        save: true,
+      });
+      setPreviewArea(null);
+      setAreaSource("auto");
+      setBannerOpen(false);
       setShowRadiusPrompt(true);
     } catch (e) {
       const message =
@@ -369,6 +452,10 @@ export default function NearbyPage() {
     try {
       await fetch("/api/area/location", { method: "DELETE" });
       setData(null);
+      setSavedArea(null);
+      setPreviewArea(null);
+      setAreaSource("auto");
+      setBannerOpen(false);
       setSelectedRadius(DEFAULT_RADIUS_M);
       setSelectedShopId(null);
       setShowRadiusPrompt(false);
@@ -398,6 +485,103 @@ export default function NearbyPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function handleManualPick(result: PickedArea) {
+    setBusy(true);
+    setIsResolvingArea(true);
+    setError(null);
+    runAreaProgress();
+    try {
+      if (!savedArea) {
+        // First-time setup has no default to preserve, so commit immediately.
+        await resolveFromCoords(result.lat, result.lng, result.city, { save: true });
+        setPreviewArea(null);
+        setAreaSource("auto");
+        setBannerOpen(false);
+        setMode("consent");
+        setShowRadiusPrompt(true);
+        return;
+      }
+
+      const resolved = await resolveFromCoords(result.lat, result.lng, result.city, {
+        save: false,
+      });
+      const next = previewFromResult(resolved, result.name);
+      if (!next) throw new Error("Could not set your area.");
+
+      const currentActive = previewArea?.areaIds ?? savedArea.areaIds;
+      setMode("consent");
+
+      if (sameAreaIds(next.areaIds, currentActive)) {
+        // Same area as the one already on screen: no prompt.
+        setBannerOpen(false);
+      } else if (sameAreaIds(next.areaIds, savedArea.areaIds)) {
+        // Picking the saved default again leaves the preview behind.
+        setPreviewArea(null);
+        setAreaSource("auto");
+        setBannerOpen(false);
+      } else {
+        setPreviewArea(next);
+        setAreaSource("manual");
+        setBannerNonce((nonce) => nonce + 1);
+        setBannerOpen(true);
+      }
+
+      // Restore the saved area's map/shop data; chat keeps the preview.
+      await loadNearby(selectedRadius ?? DEFAULT_RADIUS_M);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not set your area.");
+    } finally {
+      setBusy(false);
+      finishAreaProgress();
+    }
+  }
+
+  async function confirmDefaultLocation() {
+    if (!previewArea || bannerBusy) return;
+    setBannerBusy(true);
+    try {
+      const res = await fetch("/api/area/resolve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          h3r8: previewArea.h3r8,
+          h3r7: previewArea.h3r7,
+          city: previewArea.citySlug,
+          save: true,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "Could not save default location.");
+
+      await loadNearby(selectedRadius ?? DEFAULT_RADIUS_M);
+      setPreviewArea(null);
+      setAreaSource("auto");
+      setBannerOpen(false);
+      setSaveToast({
+        kind: "ok",
+        text: "Default location saved.",
+        nonce: Date.now(),
+      });
+    } catch {
+      // Roll back to the last saved default and tell the user.
+      setBannerOpen(false);
+      setPreviewArea(null);
+      setAreaSource("auto");
+      await loadNearby(selectedRadius ?? DEFAULT_RADIUS_M).catch(() => null);
+      setSaveToast({
+        kind: "error",
+        text: "Could not save default location. Please try again.",
+        nonce: Date.now(),
+      });
+    } finally {
+      setBannerBusy(false);
+    }
+  }
+
+  function dismissDefaultBanner() {
+    setBannerOpen(false);
   }
 
   function selectShopFromMap(id: string) {
@@ -524,22 +708,7 @@ export default function NearbyPage() {
             ) : (
               <AreaPicker
                 onCancel={() => setMode("consent")}
-                onPick={async (result) => {
-                  setBusy(true);
-                  setIsResolvingArea(true);
-                  setError(null);
-                  runAreaProgress();
-                  try {
-                    await resolveFromCoords(result.lat, result.lng, result.city);
-                    setMode("consent");
-                    setShowRadiusPrompt(true);
-                  } catch (e) {
-                    setError(e instanceof Error ? e.message : "Could not set your area.");
-                  } finally {
-                    setBusy(false);
-                    finishAreaProgress();
-                  }
-                }}
+                onPick={handleManualPick}
               />
             )}
           </div>
@@ -554,10 +723,36 @@ export default function NearbyPage() {
   const peekSummary =
     tab === "shops"
       ? `${shopsInRadius.length} ${shopsInRadius.length === 1 ? "place" : "places"} within ${formatRadiusLabel(effectiveRadius)}`
-      : `Chat in ${data.localityName || "your area"}`;
+      : `Chat in ${activeLocalityName}`;
 
   return (
     <main className="relative h-[100dvh] w-full overflow-hidden bg-[var(--canvas)] lg:grid lg:grid-cols-[380px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)_auto]">
+      {bannerOpen ? (
+        <DefaultLocationBanner
+          nonce={bannerNonce}
+          busy={bannerBusy}
+          onYes={() => void confirmDefaultLocation()}
+          onNotNow={dismissDefaultBanner}
+        />
+      ) : null}
+
+      {saveToast ? (
+        <div
+          role="status"
+          className={`pointer-events-none fixed inset-x-0 top-[max(env(safe-area-inset-top),12px)] z-[76] flex justify-center px-3 sm:px-6`}
+        >
+          <div
+            className={`pointer-events-auto rounded-[var(--radius-md)] border px-3 py-2 text-[13px] shadow-[0_10px_28px_rgba(0,0,0,0.24)] ${
+              saveToast.kind === "error"
+                ? "border-[rgba(217,106,96,0.28)] bg-[var(--accent-red-soft)] text-[var(--accent-red)]"
+                : "border-[var(--hairline)] bg-[var(--surface)] text-[var(--ink)]"
+            }`}
+          >
+            {saveToast.text}
+          </div>
+        </div>
+      ) : null}
+
       <NearbySidebar
         localityName={data.localityName || "Your area"}
         cityName={data.cityName}
@@ -728,6 +923,9 @@ export default function NearbyPage() {
                     onClick={() => {
                       setSettingsOpen(false);
                       setData(null);
+                      setPreviewArea(null);
+                      setAreaSource("auto");
+                      setBannerOpen(false);
                       setSelectedRadius(DEFAULT_RADIUS_M);
                       setSelectedShopId(null);
                       setShowRadiusPrompt(false);
@@ -927,12 +1125,14 @@ export default function NearbyPage() {
                 </div>
               ))}
             </div>
-          ) : tab === "chat" && !chatOpen && data.areaIds ? (
+          ) : tab === "chat" && !chatOpen && activeAreaIds ? (
             <div className="mt-2 h-full min-h-0 pb-2">
               <AreaChat
-                areaIds={data.areaIds}
-                localityName={data.localityName || "Your area"}
-                showPresence={Boolean(data.showPresence)}
+                key={`${activeAreaIds.locality}-${activeAreaIds.ward}-${activeAreaIds.city}`}
+                areaIds={activeAreaIds}
+                localityName={activeLocalityName}
+                showPresence={areaSource === "manual" ? false : Boolean(data.showPresence)}
+                preview={areaSource === "manual"}
                 onPresenceChange={async (next) => {
                   await togglePresence(next);
                 }}
@@ -990,7 +1190,7 @@ export default function NearbyPage() {
               Area chat
             </p>
             <h2 className="truncate font-display text-[22px] leading-tight text-[var(--ink)]">
-              {data.localityName || "Your area"}
+              {activeLocalityName}
             </h2>
           </div>
           <button
@@ -1003,11 +1203,13 @@ export default function NearbyPage() {
           </button>
         </div>
         <div className="min-h-0 flex-1 px-4 pb-4 pt-2">
-          {data.areaIds ? (
+          {activeAreaIds ? (
             <AreaChat
-              areaIds={data.areaIds}
-              localityName={data.localityName || "Your area"}
-              showPresence={Boolean(data.showPresence)}
+              key={`${activeAreaIds.locality}-${activeAreaIds.ward}-${activeAreaIds.city}`}
+              areaIds={activeAreaIds}
+              localityName={activeLocalityName}
+              showPresence={areaSource === "manual" ? false : Boolean(data.showPresence)}
+              preview={areaSource === "manual"}
               onPresenceChange={async (next) => {
                 await togglePresence(next);
               }}

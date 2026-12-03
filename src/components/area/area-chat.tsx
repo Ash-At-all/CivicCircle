@@ -26,6 +26,8 @@ type Props = {
   onPresenceChange: (next: boolean) => Promise<void>;
   onSheetActive: () => void;
   onClearArea: () => void;
+  /** Read-only preview of a manually picked area that is not saved yet. */
+  preview?: boolean;
 };
 
 type PendingMessage = {
@@ -105,6 +107,7 @@ export function AreaChat({
   onPresenceChange,
   onSheetActive,
   onClearArea,
+  preview = false,
 }: Props) {
   const [scope, setScope] = useState<AreaScope>("locality");
   const [rooms, setRooms] = useState<Record<AreaScope, RoomState>>({
@@ -304,6 +307,11 @@ export function AreaChat({
 
       try {
         const params = new URLSearchParams({ scope: targetScope });
+        if (preview) {
+          params.set("locality", areaIds.locality);
+          params.set("ward", areaIds.ward);
+          params.set("city", areaIds.city);
+        }
         if (cursor) params.set("cursor", cursor);
         const res = await fetch(`/api/area/messages?${params.toString()}`, {
           cache: "no-store",
@@ -400,7 +408,7 @@ export function AreaChat({
         }));
       }
     },
-    [scrollToBottom, updateRoom],
+    [areaIds, preview, scrollToBottom, updateRoom],
   );
 
   const schedulePhotoRefresh = useCallback(
@@ -520,7 +528,7 @@ export function AreaChat({
     let cancelled = false;
 
     async function sendHeartbeat() {
-      if (!showPresence || !online || document.visibilityState !== "visible") return;
+      if (preview || !showPresence || !online || document.visibilityState !== "visible") return;
       try {
         await fetch("/api/area/presence", {
           method: "POST",
@@ -558,13 +566,14 @@ export function AreaChat({
       cancelled = true;
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVisibility);
+      if (preview) return;
       const leaving = scope;
       void fetch(`/api/area/presence?scope=${encodeURIComponent(leaving)}`, {
         method: "DELETE",
         keepalive: true,
       }).catch(() => undefined);
     };
-  }, [online, scope, showPresence]);
+  }, [online, preview, scope, showPresence]);
 
   function onListScroll() {
     const el = listRef.current;
@@ -582,6 +591,13 @@ export function AreaChat({
     if (!body && !attached) return;
     if (!online) {
       updateRoom(scope, (s) => ({ ...s, notice: "You are offline. Connect to send messages." }));
+      return;
+    }
+    if (preview) {
+      updateRoom(scope, (s) => ({
+        ...s,
+        notice: "Post karne ke liye apna default area set karo.",
+      }));
       return;
     }
 
@@ -623,13 +639,15 @@ export function AreaChat({
         form.append("scope", scope);
         form.append("body", body);
         form.append("clientId", clientId);
+        form.append("roomAreaId", areaIds[scope]);
+        form.append("preview", String(preview));
         form.append("photo", attached, "chat-photo.webp");
         res = await fetch("/api/area/messages", { method: "POST", body: form });
       } else {
         res = await fetch("/api/area/messages", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ scope, body, clientId }),
+          body: JSON.stringify({ scope, body, clientId, roomAreaId: areaIds[scope], preview }),
         });
       }
       const json = (await res.json().catch(() => ({}))) as {
@@ -809,14 +827,20 @@ export function AreaChat({
           onClick={() => void toggleMute()}
           disabled={busyAction === "mute"}
           aria-pressed={room.muted}
+          hidden={preview}
         >
           {room.muted ? "Unmute alerts" : "Mute alerts"}
         </button>
+        {preview ? (
+          <span className="flex-none rounded-[4px] border border-[var(--hairline)] bg-[var(--surface-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--mute)]">
+            Preview
+          </span>
+        ) : null}
       </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] tracking-[0.3px] text-[var(--mute)]">
         <p aria-live="polite">{roomCountMessage(room.roomCount)}</p>
-        {!showPresence ? (
+        {!preview && !showPresence ? (
           <p>
             Presence is off.{" "}
             <button
