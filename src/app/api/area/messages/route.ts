@@ -15,6 +15,7 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { enforceSameOrigin } from "@/lib/server/origin";
 import { readJsonBody } from "@/lib/server/json-body";
 import { loadAreaScope } from "@/lib/server/area-scope";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   AREA_PHOTO_BUCKET,
@@ -36,6 +37,11 @@ const messagesQuerySchema = z
   .object({
     scope: z.enum(AREA_SCOPES).default("locality"),
     cursor: z.string().trim().max(200).optional(),
+    // Manual "preview" area selection: resolve without saving to
+    // profile_locations, then read that hierarchy read-only.
+    locality: z.string().uuid().optional(),
+    ward: z.string().uuid().optional(),
+    city: z.string().uuid().optional(),
   })
   .strict();
 
@@ -44,6 +50,8 @@ const sendMessageSchema = z
     scope: z.enum(AREA_SCOPES),
     body: z.string().max(2000),
     clientId: z.string().uuid(),
+    roomAreaId: z.string().uuid().optional(),
+    preview: z.boolean().optional(),
   })
   .strict();
 
@@ -74,6 +82,45 @@ function mapMessage(row: MessageRow, photoUrl: string | null): AreaChatMessage {
     deleted: Boolean(row.deleted_at),
     photoUrl: row.deleted_at ? null : photoUrl,
   };
+}
+
+type AreaIdSet = { locality: string; ward: string; city: string };
+
+/**
+ * A manual area pick is read-only until the user confirms it as their default.
+ * Validate that the three ids form a real locality -> ward -> city chain before
+ * reading with the admin client (the user's RLS membership still points at the
+ * saved default).
+ */
+async function loadPreviewAreaIds(
+  admin: ReturnType<typeof getSupabaseAdminClient>,
+  ids: AreaIdSet,
+): Promise<AreaIdSet | null> {
+  const { data, error } = await admin
+    .from("areas")
+    .select("id, kind, parent_id, city_slug")
+    .in("id", [ids.locality, ids.ward, ids.city]);
+
+  if (error || !data || data.length !== 3) return null;
+
+  const rows = data as Array<{
+    id: string;
+    kind: string;
+    parent_id: string | null;
+    city_slug: string;
+  }>;
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const locality = byId.get(ids.locality);
+  const ward = byId.get(ids.ward);
+  const city = byId.get(ids.city);
+
+  if (!locality || locality.kind !== "locality") return null;
+  if (!ward || ward.kind !== "ward") return null;
+  if (!city || city.kind !== "city") return null;
+  if (locality.parent_id !== ward.id || ward.parent_id !== city.id) return null;
+  if (locality.city_slug !== city.city_slug) return null;
+
+  return ids;
 }
 
 const MESSAGE_COLUMNS =
@@ -132,6 +179,8 @@ type PostInput =
       scope: AreaScope;
       body: string;
       clientId: string;
+      roomAreaId: string | null;
+      preview: boolean;
       photo: File | null;
     }
   | { ok: false; response: Response };
@@ -157,6 +206,8 @@ async function parseMultipartInput(request: Request): Promise<PostInput> {
   const scopeRaw = formData.get("scope");
   const bodyRaw = formData.get("body");
   const clientIdRaw = formData.get("clientId");
+  const roomAreaIdRaw = formData.get("roomAreaId");
+  const previewRaw = formData.get("preview");
   const photos = formData.getAll("photo");
 
   if (typeof scopeRaw !== "string" || !AREA_SCOPES.includes(scopeRaw as AreaScope)) {
@@ -164,6 +215,9 @@ async function parseMultipartInput(request: Request): Promise<PostInput> {
   }
   if (typeof clientIdRaw !== "string" || !z.string().uuid().safeParse(clientIdRaw).success) {
     return invalid("That message reference is not valid.");
+  }
+  if (roomAreaIdRaw !== null && (typeof roomAreaIdRaw !== "string" || !z.string().uuid().safeParse(roomAreaIdRaw).success)) {
+    return invalid("That room reference is not valid.");
   }
   if (bodyRaw !== null && typeof bodyRaw !== "string") {
     return invalid("Write a valid message before sending.");
@@ -185,6 +239,8 @@ async function parseMultipartInput(request: Request): Promise<PostInput> {
     scope: scopeRaw as AreaScope,
     body: typeof bodyRaw === "string" ? bodyRaw : "",
     clientId: clientIdRaw,
+    roomAreaId: typeof roomAreaIdRaw === "string" ? roomAreaIdRaw : null,
+    preview: previewRaw === "true",
     photo: photo ?? null,
   };
 }
@@ -210,6 +266,8 @@ async function parsePostInput(request: Request): Promise<PostInput> {
     scope: parsed.data.scope,
     body: parsed.data.body,
     clientId: parsed.data.clientId,
+    roomAreaId: parsed.data.roomAreaId ?? null,
+    preview: parsed.data.preview === true,
     photo: null,
   };
 }
@@ -279,6 +337,9 @@ export async function GET(request: Request) {
     const parsedQuery = messagesQuerySchema.safeParse({
       scope: searchParams.get("scope") ?? undefined,
       cursor: searchParams.get("cursor") ?? undefined,
+      locality: searchParams.get("locality") ?? undefined,
+      ward: searchParams.get("ward") ?? undefined,
+      city: searchParams.get("city") ?? undefined,
     });
     if (!parsedQuery.success) {
       return NextResponse.json(
@@ -297,13 +358,58 @@ export async function GET(request: Request) {
       );
     }
 
-    const areaResult = await loadAreaScope(
-      supabase,
-      userResult.user.id,
-      parsedQuery.data.scope,
+    const hasPreviewParam = Boolean(
+      parsedQuery.data.locality || parsedQuery.data.ward || parsedQuery.data.city,
     );
-    if (!areaResult.ok) return areaResult.response;
-    const { areaId, areaIds } = areaResult.context;
+    const previewAreaIds: AreaIdSet | null =
+      parsedQuery.data.locality && parsedQuery.data.ward && parsedQuery.data.city
+        ? {
+            locality: parsedQuery.data.locality,
+            ward: parsedQuery.data.ward,
+            city: parsedQuery.data.city,
+          }
+        : null;
+
+    if (hasPreviewParam && !previewAreaIds) {
+      return NextResponse.json(
+        { error: "Send all three preview area ids.", code: "invalid_request" },
+        { status: 400 },
+      );
+    }
+
+    let areaId: string;
+    let areaIds: AreaIdSet;
+    let readClient: SupabaseClient = supabase;
+    let blockedIds: string[] = [];
+
+    if (previewAreaIds) {
+      const admin = getSupabaseAdminClient();
+      const validated = await loadPreviewAreaIds(admin, previewAreaIds);
+      if (!validated) {
+        return NextResponse.json(
+          { error: "That area is not available for preview.", code: "invalid_area" },
+          { status: 400 },
+        );
+      }
+      areaIds = validated;
+      areaId = validated[parsedQuery.data.scope];
+      readClient = admin;
+
+      const { data: blockRows } = await supabase
+        .from("user_blocks")
+        .select("blocked_id")
+        .eq("blocker_id", userResult.user.id);
+      blockedIds = (blockRows ?? []).map((row) => String(row.blocked_id));
+    } else {
+      const areaResult = await loadAreaScope(
+        supabase,
+        userResult.user.id,
+        parsedQuery.data.scope,
+      );
+      if (!areaResult.ok) return areaResult.response;
+      areaId = areaResult.context.areaId;
+      areaIds = areaResult.context.areaIds;
+    }
 
     const rateLimitResponse = await enforceRateLimit(
       supabase,
@@ -312,13 +418,17 @@ export async function GET(request: Request) {
     );
     if (rateLimitResponse) return rateLimitResponse;
 
-    let messagesQuery = supabase
+    let messagesQuery = readClient
       .from("messages")
       .select(MESSAGE_COLUMNS)
       .eq("area_id", areaId)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(PAGE_SIZE);
+
+    if (blockedIds.length > 0) {
+      messagesQuery = messagesQuery.not("author_id", "in", `(${blockedIds.join(",")})`);
+    }
 
     if (cursor) {
       messagesQuery = messagesQuery.or(
@@ -361,7 +471,7 @@ export async function GET(request: Request) {
     const photoPaths = page
       .filter((row) => !row.deleted_at && row.photo_path)
       .map((row) => row.photo_path as string);
-    const signedUrls = await signAreaPhotoUrls(supabase, photoPaths);
+    const signedUrls = await signAreaPhotoUrls(readClient, photoPaths);
 
     const countRow = (countsResult.data ?? []).find(
       (row: { area_id: string }) => row.area_id === areaId,
@@ -431,6 +541,18 @@ export async function POST(request: Request) {
     const areaResult = await loadAreaScope(supabase, userResult.user.id, input.scope);
     if (!areaResult.ok) return areaResult.response;
     const { areaId, h3Cell } = areaResult.context;
+
+    // A manually previewed area is read-only until it is saved as the default.
+    // The saved default is also the only scope the insert RLS policy accepts.
+    if (input.preview || (input.roomAreaId && input.roomAreaId !== areaId)) {
+      return NextResponse.json(
+        {
+          error: "Post karne ke liye apna default area set karo.",
+          code: "default_area_required",
+        },
+        { status: 403 },
+      );
+    }
 
     const rateLimitResponse = await enforceRateLimit(supabase, "areaMessageSend", areaId);
     if (rateLimitResponse) return rateLimitResponse;
@@ -531,7 +653,10 @@ export async function POST(request: Request) {
 
       if (errorCode === "42501") {
         return NextResponse.json(
-          { error: "You can only post in your own area rooms.", code: "forbidden" },
+          {
+            error: "Post karne ke liye apna default area set karo.",
+            code: "default_area_required",
+          },
           { status: 403 },
         );
       }

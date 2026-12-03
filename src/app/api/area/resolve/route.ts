@@ -25,7 +25,8 @@ export async function POST(request: Request) {
   const parsed = resolveAreaSchema.safeParse(payload.value);
   if (!parsed.success) return badArea();
 
-  const { h3r8, h3r7, city: citySlug } = parsed.data;
+  const { h3r8, h3r7, city: citySlug, save } = parsed.data;
+  const shouldSave = save !== false;
   const cityConfig = getCityConfig(citySlug);
   if (!cityConfig) return badArea("This city is not supported yet.");
 
@@ -102,25 +103,28 @@ export async function POST(request: Request) {
     }
     const localityRow = Array.isArray(locality.data) ? locality.data[0] : locality.data;
 
-    const { error: upsertError } = await supabase.from("profile_locations").upsert({
-      user_id: userResult.user.id,
-      h3_r8: h3r8,
-      locality_area_id: localityRow.id,
-      ward_area_id: wardRow.id,
-      city_area_id: cityRow.id,
-    }, { onConflict: "user_id" });
+    if (shouldSave) {
+      const { error: upsertError } = await supabase.from("profile_locations").upsert({
+        user_id: userResult.user.id,
+        h3_r8: h3r8,
+        locality_area_id: localityRow.id,
+        ward_area_id: wardRow.id,
+        city_area_id: cityRow.id,
+      }, { onConflict: "user_id" });
 
-    if (upsertError) {
-      console.error(
-        "Area resolve profile_locations upsert failed:",
-        (upsertError as { code?: string }).code,
-        upsertError.message,
-      );
-      return NextResponse.json({ error: "Could not save your area.", code: "server_error" }, { status: 502 });
+      if (upsertError) {
+        console.error(
+          "Area resolve profile_locations upsert failed:",
+          (upsertError as { code?: string }).code,
+          upsertError.message,
+        );
+        return NextResponse.json({ error: "Could not save your area.", code: "server_error" }, { status: 502 });
+      }
     }
 
     return NextResponse.json(
       {
+        saved: shouldSave,
         area: {
           locality: { id: localityRow.id, name: localityRow.name, h3: h3r8 },
           ward: { id: wardRow.id, name: wardRow.name, h3: h3r7 },

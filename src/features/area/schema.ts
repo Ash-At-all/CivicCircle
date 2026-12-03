@@ -20,6 +20,9 @@ export const resolveAreaSchema = z.object({
   h3r8,
   h3r7,
   city: citySlug,
+  // Manual picks resolve the hierarchy without changing the saved default.
+  // Omitting the flag keeps the onboarding/auto path saving immediately.
+  save: z.boolean().optional(),
 }).strict();
 
 export const nearbyQuerySchema = z.object({
