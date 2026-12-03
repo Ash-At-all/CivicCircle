@@ -3,6 +3,7 @@ import { Instrument_Sans, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 import { siteConfig } from "@/config/site";
 import { AuthBootstrap } from "@/components/auth/auth-bootstrap";
+import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
 
 const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
@@ -74,6 +75,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" className={`${instrumentSans.variable} ${instrumentSerif.variable}`}>
       <body className="antialiased">
         <AuthBootstrap />
+        <ServiceWorkerRegister />
         {children}
       </body>
     </html>
