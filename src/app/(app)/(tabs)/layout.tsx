@@ -1,5 +1,6 @@
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { DesktopSidebar } from "@/components/layout/desktop-sidebar";
+import { InstallBanner } from "@/components/pwa/install-banner";
 
 export default function TabsLayout({
   children,
@@ -27,6 +28,7 @@ export default function TabsLayout({
       </div>
 
       {/* Mobile Bottom Navigation (visible only below 768px) */}
+      <InstallBanner />
       <BottomNav />
     </div>
   );
