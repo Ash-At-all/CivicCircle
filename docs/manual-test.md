@@ -18,6 +18,10 @@ Use on a migrated Supabase environment with required env vars configured. Record
 - [ ] **Use my area** (browser geolocation) resolves to an area and loads nearby view
 - [ ] **Choose area manually** (search/pick) resolves and loads nearby view
 - [ ] **Change area** works and updates shops/chat context
+- [ ] Manual area pick shows the default-location banner with the exact prompt `Do you want to make this location your default, so your area updates stay current?`
+- [ ] The default-location banner auto-hides after 15 seconds; **Yes** and **Not now** both dismiss it immediately
+- [ ] After **Yes**, the nearby header and area chat show the picked search label (e.g. `Baner`) instead of the raw DB label (`Your locality`)
+- [ ] The picked label survives a reload and is stored per locality in `localStorage` key `civiccircle-area-labels` (no new DB table)
 - [ ] **Clear area** removes saved area; returning to `/nearby` requires setup again
 - [ ] No exact user lat/lng is stored in `profile_locations` (H3/area ids only); no location history
 - [ ] Presence toggle defaults off; toggling on/off behaves correctly and is revocable
@@ -78,6 +82,12 @@ Use on a migrated Supabase environment with required env vars configured. Record
 - [ ] Badge works without the OS notification permission (alerts off still shows badge/toast)
 - [ ] In-app toast shows for a new area message when the user is not reading the room: `<Area> mein naya message`; no sender/message body
 - [ ] Toast auto-hides after 4s and is dismissible; no toast when the room is open or muted
+- [ ] The realtime toast is tappable (`Tap to open chat`) and opens the area chat area (no message deep link)
+- [ ] The notification panel lists item rows with `New reply to your post` / `New message in area chat` and a relative time; no sender, message body, or exact location
+- [ ] Tapping a reply item opens Home; tapping an area-chat item opens the area chat (desktop drawer, mobile sheet)
+- [ ] Seen item ids persist in `localStorage` key `civiccircle-notify-seen-items`; seen rows show `Seen` and are excluded from the unread badge after reload
+- [ ] If the API returns an empty `items` list, the panel falls back to the aggregate reply/chat rows
+- [ ] `/nearby?chat=1` opens the area chat and strips the query flag from the URL
 - [ ] Tab title shows `(N) CivicCircle` when the tab is hidden with unread; resets on focus/visibility
 - [ ] Mute now means “alerts muted for this room” (posting stays allowed); composer stays enabled, mute label/copy updated
 - [ ] Muted room does not raise badge or toast
