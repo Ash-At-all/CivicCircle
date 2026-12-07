@@ -56,16 +56,6 @@ export function ShopsList({
     return () => window.clearTimeout(id);
   }, []);
 
-  // A marker click selects a shop, so clear filters that could hide its card.
-  useEffect(() => {
-    if (!selectedShopId) return;
-    const id = window.setTimeout(() => {
-      onCategoryChange("all");
-      onQueryChange("");
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, [selectedShopId, onCategoryChange, onQueryChange]);
-
   const categoryCounts = useMemo(() => {
     const counts = Object.fromEntries(
       SHOP_CATEGORIES.map((c) => [c, 0]),
