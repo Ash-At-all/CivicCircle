@@ -2,11 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 import { Bell, BellRing, CheckCheck, MapPin, MessageSquare, ShieldCheck, X } from "lucide-react";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type AreaIds = { locality: string; ward: string; city: string };
+
+type NotificationItem = {
+  id: string;
+  kind: "reply" | "area_chat";
+  createdAt: string;
+  href: string;
+};
 
 type Digest = {
   authRequired: boolean;
@@ -15,6 +23,7 @@ type Digest = {
   chatRecent: number;
   chatBusy: boolean;
   localityName: string | null;
+  items: NotificationItem[];
   areaIds: AreaIds | null;
   viewerId: string | null;
   serverTime: string | null;
@@ -27,6 +36,7 @@ const EMPTY_DIGEST: Digest = {
   chatRecent: 0,
   chatBusy: false,
   localityName: null,
+  items: [],
   areaIds: null,
   viewerId: null,
   serverTime: null,
@@ -34,8 +44,34 @@ const EMPTY_DIGEST: Digest = {
 
 const ENABLED_KEY = "civiccircle-notify-enabled";
 const SEEN_KEY = "civiccircle-notify-seen";
+const SEEN_ITEMS_KEY = "civiccircle-notify-seen-items";
+const OPEN_CHAT_EVENT = "civiccircle:open-area-chat";
+
+function parseItems(value: unknown): NotificationItem[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const row = entry as Record<string, unknown>;
+    const kind = row.kind === "reply" || row.kind === "area_chat" ? row.kind : null;
+    if (!kind || typeof row.id !== "string" || typeof row.createdAt !== "string") return [];
+    if (typeof row.href !== "string" || !row.href.startsWith("/")) return [];
+    return [{ id: row.id, kind, createdAt: row.createdAt, href: row.href }];
+  });
+}
+
+function formatItemTime(iso: string) {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return "";
+  const minutes = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+}
 
 export function NotificationBell({ className = "" }: { className?: string }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -46,12 +82,14 @@ export function NotificationBell({ className = "" }: { className?: string }) {
   const [status, setStatus] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [seenItemIds, setSeenItemIds] = useState<Set<string>>(() => new Set());
 
   const openRef = useRef(false);
   const lastSeenRef = useRef<string | null>(null);
   const serverTimeRef = useRef<string | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
+  const itemsRef = useRef<NotificationItem[]>([]);
   const enabledRef = useRef(false);
   const [toastText, setToastText] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -74,6 +112,13 @@ export function NotificationBell({ className = "" }: { className?: string }) {
       try {
         setEnabled(window.localStorage.getItem(ENABLED_KEY) === "1");
         lastSeenRef.current = window.localStorage.getItem(SEEN_KEY);
+        const rawSeenItems = window.localStorage.getItem(SEEN_ITEMS_KEY);
+        if (rawSeenItems) {
+          const parsed = JSON.parse(rawSeenItems) as unknown;
+          if (Array.isArray(parsed)) {
+            setSeenItemIds(new Set(parsed.filter((id): id is string => typeof id === "string")));
+          }
+        }
       } catch {
         // Storage can be unavailable in private modes.
       }
@@ -189,6 +234,7 @@ export function NotificationBell({ className = "" }: { className?: string }) {
         authRequired?: boolean;
         replies?: { new?: number };
         chat?: { new?: number; recent?: number; busy?: boolean; localityName?: string | null };
+        items?: unknown;
         areaIds?: AreaIds | null;
         viewerId?: string | null;
         serverTime?: string;
@@ -201,10 +247,12 @@ export function NotificationBell({ className = "" }: { className?: string }) {
         chatRecent: json.chat?.recent ?? 0,
         chatBusy: Boolean(json.chat?.busy),
         localityName: json.chat?.localityName ?? null,
+        items: parseItems(json.items),
         areaIds: json.areaIds ?? null,
         viewerId: json.viewerId ?? null,
         serverTime: json.serverTime ?? null,
       };
+      itemsRef.current = next.items;
       setDigest(next);
       setLiveIncoming(0);
       serverTimeRef.current = next.serverTime;
@@ -331,6 +379,27 @@ export function NotificationBell({ className = "" }: { className?: string }) {
     document.title = base;
   }, [tabHidden]);
 
+  const markItemsSeen = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    setSeenItemIds((current) => {
+      const next = new Set(current);
+      let changed = false;
+      for (const id of ids) {
+        if (!next.has(id)) {
+          next.add(id);
+          changed = true;
+        }
+      }
+      if (!changed) return current;
+      try {
+        window.localStorage.setItem(SEEN_ITEMS_KEY, JSON.stringify([...next]));
+      } catch {
+        // Storage can be unavailable in private modes.
+      }
+      return next;
+    });
+  }, []);
+
   function rememberSeen() {
     const stamp = new Date().toISOString();
     lastSeenRef.current = stamp;
@@ -339,8 +408,28 @@ export function NotificationBell({ className = "" }: { className?: string }) {
     } catch {
       // Storage can be unavailable in private modes.
     }
+    if (itemsRef.current.length > 0) markItemsSeen(itemsRef.current.map((item) => item.id));
     setDigest((current) => ({ ...current, replies: 0, chatNew: 0 }));
     setLiveIncoming(0);
+  }
+
+  function openChatArea() {
+    if (window.location.pathname === "/nearby") {
+      const detail = { handled: false };
+      window.dispatchEvent(new CustomEvent(OPEN_CHAT_EVENT, { detail }));
+      if (detail.handled) return;
+    }
+    router.push("/nearby?chat=1");
+  }
+
+  function openItem(item: NotificationItem) {
+    markItemsSeen([item.id]);
+    setOpen(false);
+    if (item.kind === "area_chat") {
+      openChatArea();
+      return;
+    }
+    router.push(item.href);
   }
 
   function openPanel() {
@@ -398,7 +487,13 @@ export function NotificationBell({ className = "" }: { className?: string }) {
     }
   }
 
-  const totalNew = digest.replies + digest.chatNew + liveIncoming;
+  const unseenItems = digest.items.filter((item) => !seenItemIds.has(item.id));
+  const hasItems = digest.items.length > 0;
+  const totalNew =
+    (hasItems
+      ? unseenItems.filter((item) => item.kind === "reply").length +
+        unseenItems.filter((item) => item.kind === "area_chat").length
+      : digest.replies + digest.chatNew) + liveIncoming;
   const badge = open ? 0 : totalNew;
   badgeRef.current = badge;
   const BellIcon = enabled ? BellRing : Bell;
@@ -426,8 +521,20 @@ export function NotificationBell({ className = "" }: { className?: string }) {
           role="status"
           className="pointer-events-auto fixed bottom-[calc(96px+env(safe-area-inset-bottom))] left-1/2 z-[70 w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--surface-elevated)] px-3 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.35)]"
         >
-          <div className="flex items-center gap-3">
-            <p className="min-w-0 flex-1 text-[13px] leading-snug text-[var(--ink)]">{toastText}</p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                dismissAreaToast();
+                openChatArea();
+              }}
+              className="min-w-0 flex-1 text-left"
+            >
+              <span className="block break-words text-[13px] leading-snug text-[var(--ink)]">
+                {toastText}
+              </span>
+              <span className="mt-0.5 block text-[11px] text-[var(--mute)]">Tap to open chat</span>
+            </button>
             <button
               type="button"
               onClick={dismissAreaToast}
@@ -541,21 +648,64 @@ export function NotificationBell({ className = "" }: { className?: string }) {
                   </div>
                 ) : (
                   <div className="mt-3 space-y-1.5">
-                    <ActivityRow
-                      icon={<MessageSquare className="h-3.5 w-3.5" strokeWidth={1.8} />}
-                      label="Replies to your posts"
-                      count={digest.replies}
-                    />
-                    <ActivityRow
-                      icon={<MapPin className="h-3.5 w-3.5" strokeWidth={1.8} />}
-                      label={
-                        digest.chatBusy
-                          ? `Area chat is busy${digest.localityName ? ` in ${digest.localityName}` : ""}`
-                          : "Area chat"
-                      }
-                      count={digest.chatNew}
-                      detail={digest.chatRecent > 0 ? `${digest.chatRecent} messages in the last 30 minutes` : undefined}
-                    />
+                    {hasItems ? (
+                      <ul className="space-y-1">
+                        {digest.items.map((item) => {
+                          const seen = seenItemIds.has(item.id);
+                          const isReply = item.kind === "reply";
+                          return (
+                            <li key={item.id}>
+                              <button
+                                type="button"
+                                onClick={() => openItem(item)}
+                                className="flex w-full items-start gap-2.5 rounded-[var(--radius-sm)] px-1.5 py-2 text-left transition-colors hover:bg-[var(--surface-elevated)]"
+                              >
+                                <span className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-[var(--radius-sm)] border border-[var(--hairline)] bg-[var(--surface-elevated)] text-[var(--mute)]">
+                                  {isReply ? (
+                                    <MessageSquare className="h-3.5 w-3.5" strokeWidth={1.8} />
+                                  ) : (
+                                    <MapPin className="h-3.5 w-3.5" strokeWidth={1.8} />
+                                  )}
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block text-[12px] font-medium text-[var(--body-text)]">
+                                    {isReply ? "New reply to your post" : "New message in area chat"}
+                                  </span>
+                                  <span className="mt-0.5 block text-[11px] text-[var(--ash)]">
+                                    {formatItemTime(item.createdAt)}
+                                    {seen ? " · Seen" : ""}
+                                  </span>
+                                </span>
+                                {!seen ? (
+                                  <span
+                                    className="mt-1.5 h-2 w-2 flex-none rounded-full bg-[var(--accent-ember)]"
+                                    aria-label="Unread"
+                                  />
+                                ) : null}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      <>
+                        <ActivityRow
+                          icon={<MessageSquare className="h-3.5 w-3.5" strokeWidth={1.8} />}
+                          label="Replies to your posts"
+                          count={digest.replies}
+                        />
+                        <ActivityRow
+                          icon={<MapPin className="h-3.5 w-3.5" strokeWidth={1.8} />}
+                          label={
+                            digest.chatBusy
+                              ? `Area chat is busy${digest.localityName ? ` in ${digest.localityName}` : ""}`
+                              : "Area chat"
+                          }
+                          count={digest.chatNew}
+                          detail={digest.chatRecent > 0 ? `${digest.chatRecent} messages in the last 30 minutes` : undefined}
+                        />
+                      </>
+                    )}
 
                     {totalNew > 0 ? (
                       <button

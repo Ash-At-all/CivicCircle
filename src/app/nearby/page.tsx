@@ -199,10 +199,41 @@ export default function NearbyPage() {
     lastMoveTs: number;
   } | null>(null);
   const suppressClickRef = useRef(false);
+  const openChatOnLoadRef = useRef(false);
   const effectiveSnap: SheetSnap = tab === "chat" && snap === "peek" ? "mid" : snap;
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const handleSheetActive = useCallback(() => {
     setSnap("full");
+  }, []);
+
+  // The notification bell sends users here with `?chat=1` (or a custom event
+  // when already on this page) to open the chat area without a message deep
+  // link. Read the flag once and strip it from the URL.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("chat") !== "1") return;
+    openChatOnLoadRef.current = true;
+    params.delete("chat");
+    const query = params.toString();
+    window.history.replaceState(
+      {},
+      "",
+      `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
+    );
+  }, []);
+
+  useEffect(() => {
+    const onOpenChat = (event: Event) => {
+      const detail = (event as CustomEvent<{ handled?: boolean }>).detail;
+      if (detail) detail.handled = true;
+      setTab("chat");
+      setSnap("full");
+      // Desktop uses the side overlay; mobile keeps chat inside the sheet.
+      setChatOpen(window.matchMedia("(min-width: 1024px)").matches);
+    };
+    window.addEventListener("civiccircle:open-area-chat", onOpenChat);
+    return () => window.removeEventListener("civiccircle:open-area-chat", onOpenChat);
   }, []);
 
   useEffect(() => {
@@ -214,11 +245,17 @@ export default function NearbyPage() {
         const storedLang = window.localStorage.getItem(NEARBY_PREF_KEYS.language);
         if (storedLang === "en" || storedLang === "hi") setLanguage(storedLang);
 
-        const storedTab = window.localStorage.getItem(NEARBY_PREF_KEYS.tab);
-        if (storedTab === "shops" || storedTab === "chat") setTab(storedTab);
+        if (openChatOnLoadRef.current) {
+          setTab("chat");
+          setSnap("full");
+          setChatOpen(window.matchMedia("(min-width: 1024px)").matches);
+        } else {
+          const storedTab = window.localStorage.getItem(NEARBY_PREF_KEYS.tab);
+          if (storedTab === "shops" || storedTab === "chat") setTab(storedTab);
 
-        const storedSnap = window.localStorage.getItem(NEARBY_PREF_KEYS.snap);
-        if (storedSnap === "peek" || storedSnap === "mid" || storedSnap === "full") setSnap(storedSnap);
+          const storedSnap = window.localStorage.getItem(NEARBY_PREF_KEYS.snap);
+          if (storedSnap === "peek" || storedSnap === "mid" || storedSnap === "full") setSnap(storedSnap);
+        }
       } catch {
         // ignore storage errors
       }
