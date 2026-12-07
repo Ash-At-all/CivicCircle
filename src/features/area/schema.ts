@@ -23,6 +23,9 @@ export const resolveAreaSchema = z.object({
   // Manual picks resolve the hierarchy without changing the saved default.
   // Omitting the flag keeps the onboarding/auto path saving immediately.
   save: z.boolean().optional(),
+  // Display name the user picked in search (e.g. "Baner"). It is echoed back
+  // so the UI can show the picked name instead of the canonical DB label.
+  name: z.string().trim().min(1).max(80).optional(),
 }).strict();
 
 export const nearbyQuerySchema = z.object({

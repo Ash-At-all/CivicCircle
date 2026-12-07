@@ -44,7 +44,7 @@ type SheetSnap = "peek" | "mid" | "full";
 type AreaIds = { locality: string; ward: string; city: string };
 type AreaSource = "auto" | "manual";
 type SavedArea = { areaIds: AreaIds; localityName: string };
-type PreviewArea = SavedArea & { citySlug: string; h3r8: string; h3r7: string };
+type PreviewArea = SavedArea & { displayName: string; citySlug: string; h3r8: string; h3r7: string };
 type PickedArea = {
   name: string;
   label: string;
@@ -55,6 +55,7 @@ type PickedArea = {
 };
 type ResolveAreaResponse = {
   saved?: boolean;
+  displayName?: string;
   area?: {
     locality: { id: string; name: string; h3: string };
     ward: { id: string; name: string; h3: string };
@@ -76,6 +77,47 @@ const NEARBY_PREF_KEYS = {
   tab: "civiccircle-nearby-tab",
   snap: "civiccircle-nearby-snap",
 } as const;
+
+// The picked search label is not stored in `areas` (that table keeps the
+// canonical DB name). Keep the label per locality in localStorage so a reload
+// still shows the name the user chose.
+const AREA_LABEL_KEY = "civiccircle-area-labels";
+
+function readAreaLabels(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(AREA_LABEL_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        ([key, value]) => typeof key === "string" && typeof value === "string",
+      ),
+    ) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+function readAreaLabel(localityId: string | null | undefined): string | null {
+  if (!localityId) return null;
+  const label = readAreaLabels()[localityId];
+  return typeof label === "string" && label.trim() ? label.trim() : null;
+}
+
+function writeAreaLabel(localityId: string, name: string) {
+  if (typeof window === "undefined") return;
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  try {
+    const labels = readAreaLabels();
+    labels[localityId] = trimmed.slice(0, 80);
+    window.localStorage.setItem(AREA_LABEL_KEY, JSON.stringify(labels));
+  } catch {
+    // Storage can be unavailable in private modes.
+  }
+}
 
 function readStoredRadius(): number | null {
   if (typeof window === "undefined") return null;
@@ -220,9 +262,13 @@ export default function NearbyPage() {
       return null;
     }
     const json = (await res.json()) as NearbyResponse;
-    setData(json);
+    const label = readAreaLabel(json.areaIds?.locality);
+    setData(label ? { ...json, localityName: label } : json);
     if (json.areaIds) {
-      setSavedArea({ areaIds: json.areaIds, localityName: json.localityName || "Your area" });
+      setSavedArea({
+        areaIds: json.areaIds,
+        localityName: label || json.localityName || "Your area",
+      });
     }
     return json;
   }, []);
@@ -241,9 +287,13 @@ export default function NearbyPage() {
           return;
         }
         const json = (await res.json()) as NearbyResponse;
-        setData(json);
+        const label = readAreaLabel(json.areaIds?.locality);
+        setData(label ? { ...json, localityName: label } : json);
         if (json.areaIds) {
-          setSavedArea({ areaIds: json.areaIds, localityName: json.localityName || "Your area" });
+          setSavedArea({
+            areaIds: json.areaIds,
+            localityName: label || json.localityName || "Your area",
+          });
         }
       } catch {
         if (!controller.signal.aborted) setData(null);
@@ -365,6 +415,7 @@ export default function NearbyPage() {
     lng: number,
     citySlug: string,
     options: { save: boolean },
+    displayName?: string,
   ) {
     const h3 = await import("h3-js");
     const h3r8 = h3.latLngToCell(lat, lng, 8);
@@ -372,11 +423,23 @@ export default function NearbyPage() {
     const res = await fetch("/api/area/resolve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ h3r8, h3r7, city: citySlug, save: options.save }),
+      body: JSON.stringify({
+        h3r8,
+        h3r7,
+        city: citySlug,
+        save: options.save,
+        ...(displayName ? { name: displayName } : {}),
+      }),
     });
     const json = (await res.json().catch(() => ({}))) as ResolveAreaResponse;
     if (!res.ok) throw new Error(json.error || "Could not set your area.");
-    if (options.save) await loadNearby(selectedRadius ?? DEFAULT_RADIUS_M);
+    if (options.save) {
+      // Remember the picked label for this locality so reloads keep it.
+      if (displayName && json.area?.locality?.id) {
+        writeAreaLabel(json.area.locality.id, displayName);
+      }
+      await loadNearby(selectedRadius ?? DEFAULT_RADIUS_M);
+    }
     return { json, h3r8, h3r7, citySlug };
   }
 
@@ -386,13 +449,16 @@ export default function NearbyPage() {
   ): PreviewArea | null {
     const area = result.json.area;
     if (!area?.locality?.id || !area.ward?.id || !area.city?.id) return null;
+    const displayName =
+      result.json.displayName || localityName || area.locality.name || "Your area";
     return {
       areaIds: {
         locality: area.locality.id,
         ward: area.ward.id,
         city: area.city.id,
       },
-      localityName: localityName || area.locality.name || "Your area",
+      displayName,
+      localityName: displayName,
       citySlug: result.citySlug,
       h3r8: result.h3r8,
       h3r7: result.h3r7,
@@ -495,7 +561,7 @@ export default function NearbyPage() {
     try {
       if (!savedArea) {
         // First-time setup has no default to preserve, so commit immediately.
-        await resolveFromCoords(result.lat, result.lng, result.city, { save: true });
+        await resolveFromCoords(result.lat, result.lng, result.city, { save: true }, result.name);
         setPreviewArea(null);
         setAreaSource("auto");
         setBannerOpen(false);
@@ -504,9 +570,13 @@ export default function NearbyPage() {
         return;
       }
 
-      const resolved = await resolveFromCoords(result.lat, result.lng, result.city, {
-        save: false,
-      });
+      const resolved = await resolveFromCoords(
+        result.lat,
+        result.lng,
+        result.city,
+        { save: false },
+        result.name,
+      );
       const next = previewFromResult(resolved, result.name);
       if (!next) throw new Error("Could not set your area.");
 
@@ -553,11 +623,14 @@ export default function NearbyPage() {
           h3r7: previewArea.h3r7,
           city: previewArea.citySlug,
           save: true,
+          name: previewArea.displayName,
         }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(json.error || "Could not save default location.");
 
+      // Keep the picked label (e.g. "Baner") instead of the raw DB name.
+      writeAreaLabel(previewArea.areaIds.locality, previewArea.displayName);
       await loadNearby(selectedRadius ?? DEFAULT_RADIUS_M);
       setPreviewArea(null);
       setAreaSource("auto");

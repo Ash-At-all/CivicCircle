@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   const parsed = resolveAreaSchema.safeParse(payload.value);
   if (!parsed.success) return badArea();
 
-  const { h3r8, h3r7, city: citySlug, save } = parsed.data;
+  const { h3r8, h3r7, city: citySlug, save, name } = parsed.data;
   const shouldSave = save !== false;
   const cityConfig = getCityConfig(citySlug);
   if (!cityConfig) return badArea("This city is not supported yet.");
@@ -125,6 +125,9 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         saved: shouldSave,
+        // The user-picked search label, echoed back so the client can keep
+        // showing it. `areas.name` stays the canonical DB name.
+        displayName: name || localityRow.name,
         area: {
           locality: { id: localityRow.id, name: localityRow.name, h3: h3r8 },
           ward: { id: wardRow.id, name: wardRow.name, h3: h3r7 },
