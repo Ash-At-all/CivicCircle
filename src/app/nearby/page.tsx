@@ -540,6 +540,9 @@ export default function NearbyPage() {
 
   async function confirmDefaultLocation() {
     if (!previewArea || bannerBusy) return;
+    // Any button press dismisses the banner immediately; saving continues in
+    // the background and reports through the toast on failure.
+    setBannerOpen(false);
     setBannerBusy(true);
     try {
       const res = await fetch("/api/area/resolve", {

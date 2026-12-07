@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { MapPin } from "lucide-react";
 
-const AUTO_HIDE_MS = 4500;
+const AUTO_HIDE_MS = 15000;
 
 export const DEFAULT_LOCATION_PROMPT =
   "Do you want to make this location your default, so your area updates stay current?";
@@ -18,7 +18,7 @@ type Props = {
 
 /**
  * Small non-modal banner shown after a manual area pick. It auto-hides after
- * 4.5 seconds; any button dismisses it immediately.
+ * 15 seconds; any button dismisses it immediately.
  */
 export function DefaultLocationBanner({ nonce, busy = false, onYes, onNotNow }: Props) {
   const onNotNowRef = useRef(onNotNow);
