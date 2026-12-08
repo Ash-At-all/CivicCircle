@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { resolveAreaSchema } from "@/features/area/schema";
 import { getCityConfig } from "@/features/area/cities";
-import { cellCentroid, validateAreaCell } from "@/features/area/h3";
+import { cellCentroid, originBelongsToLocality, resolveOriginCentroid, validateAreaCell } from "@/features/area/h3";
 import { fallbackAreaName } from "@/features/area/names";
+import { buildProfileLocationUpsert } from "@/features/area/profile-location";
 import { enforceSameOrigin } from "@/lib/server/origin";
 import { readJsonBody } from "@/lib/server/json-body";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
   const parsed = resolveAreaSchema.safeParse(payload.value);
   if (!parsed.success) return badArea();
 
-  const { h3r8, h3r7, city: citySlug, save, name } = parsed.data;
+  const { h3r8, h3r7, city: citySlug, save, name, originH3R10 } = parsed.data;
   const shouldSave = save !== false;
   const cityConfig = getCityConfig(citySlug);
   if (!cityConfig) return badArea("This city is not supported yet.");
@@ -38,6 +39,16 @@ export async function POST(request: Request) {
   ) {
     return badArea();
   }
+
+  // The origin must be a res-10 cell inside the selected locality. Rejecting a
+  // mismatch keeps a stale/forged origin from shifting the nearby distances.
+  if (originH3R10 && !originBelongsToLocality(originH3R10, h3r8)) {
+    return badArea("The selected area origin is not valid.");
+  }
+
+  // Same origin the nearby route uses, so the response circle and distances
+  // cannot drift apart.
+  const originCentroid = resolveOriginCentroid(originH3R10, h3r8);
 
   try {
     const supabase = await getSupabaseServerClient();
@@ -104,13 +115,19 @@ export async function POST(request: Request) {
     const localityRow = Array.isArray(locality.data) ? locality.data[0] : locality.data;
 
     if (shouldSave) {
-      const { error: upsertError } = await supabase.from("profile_locations").upsert({
-        user_id: userResult.user.id,
-        h3_r8: h3r8,
-        locality_area_id: localityRow.id,
-        ward_area_id: wardRow.id,
-        city_area_id: cityRow.id,
-      }, { onConflict: "user_id" });
+      const upsertPayload = buildProfileLocationUpsert({
+        userId: userResult.user.id,
+        h3r8,
+        areaIds: {
+          locality: localityRow.id,
+          ward: wardRow.id,
+          city: cityRow.id,
+        },
+        originH3R10,
+      });
+      const { error: upsertError } = await supabase
+        .from("profile_locations")
+        .upsert(upsertPayload, { onConflict: "user_id" });
 
       if (upsertError) {
         console.error(
@@ -132,7 +149,7 @@ export async function POST(request: Request) {
           locality: { id: localityRow.id, name: localityRow.name, h3: h3r8 },
           ward: { id: wardRow.id, name: wardRow.name, h3: h3r7 },
           city: { id: cityRow.id, name: cityRow.name, h3: h3r5, slug: citySlug },
-          centroid: { lat: localityRow.centroid_lat, lng: localityRow.centroid_lng },
+          centroid: originCentroid,
         },
       },
       { status: 200, headers: { "Cache-Control": "private, no-store" } },

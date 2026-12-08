@@ -28,6 +28,9 @@ export const RESOLUTIONS = {
   city: 5,
 } as const;
 
+/** Resolution used for the user's picked nearby origin (not an area kind). */
+export const ORIGIN_RESOLUTION = 10;
+
 export type AreaKind = keyof typeof RESOLUTIONS;
 
 export function inCityBounds(lat: number, lng: number, citySlug?: string | null) {
@@ -57,6 +60,33 @@ export function cellCentroid(cell: string) {
   if (!isValidCell(cell)) throw new Error("Invalid H3 cell.");
   const [lat, lng] = cellToLatLng(cell);
   return { lat, lng };
+}
+
+export function isOriginCell(cell: string) {
+  return isCellOfResolution(cell, ORIGIN_RESOLUTION);
+}
+
+/** True when the res-10 origin cell sits inside the saved res-8 locality cell. */
+export function originBelongsToLocality(originCell: string, localityCell: string) {
+  return (
+    isOriginCell(originCell) &&
+    isCellOfResolution(localityCell, RESOLUTIONS.locality) &&
+    cellToParent(originCell, RESOLUTIONS.locality) === localityCell
+  );
+}
+
+/**
+ * Nearby origin: the picked res-10 cell centroid when it is valid and inside the
+ * saved locality, otherwise the locality res-8 centroid (legacy/fallback rows).
+ */
+export function resolveOriginCentroid(
+  originCell: string | null | undefined,
+  localityCell: string,
+) {
+  if (originCell && originBelongsToLocality(originCell, localityCell)) {
+    return cellCentroid(originCell);
+  }
+  return cellCentroid(localityCell);
 }
 
 export function validateAreaCell(kind: AreaKind, cell: string) {
