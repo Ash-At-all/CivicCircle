@@ -22,6 +22,10 @@ Use on a migrated Supabase environment with required env vars configured. Record
 - [ ] The default-location banner auto-hides after 15 seconds; **Yes** and **Not now** both dismiss it immediately
 - [ ] After **Yes**, the nearby header and area chat show the picked search label (e.g. `Baner`) instead of the raw DB label (`Your locality`)
 - [ ] The picked label survives a reload and is stored per locality in `localStorage` key `civiccircle-area-labels` (no new DB table)
+- [ ] Manual pick switches the active area (header, map, shops, area chat) immediately; the default-location banner stays visible until answered
+- [ ] **Not now** keeps the picked area for the session only; a reload returns the previously saved default
+- [ ] **Yes** saves the picked area as the default and it survives a reload
+- [ ] Manual area pick preview reads nearby by H3 cells (`h3r8`/`h3r7`/`originH3R10`/`city`) and never writes `profile_locations`
 - [ ] **Clear area** removes saved area; returning to `/nearby` requires setup again
 - [ ] No exact user lat/lng is stored in `profile_locations` (H3/area ids only); no location history
 - [ ] Presence toggle defaults off; toggling on/off behaves correctly and is revocable
