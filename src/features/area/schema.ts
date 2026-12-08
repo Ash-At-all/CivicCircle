@@ -34,7 +34,10 @@ export const resolveAreaSchema = z.object({
 
 export const nearbyQuerySchema = z.object({
   h3r8,
-});
+  h3r7,
+  originH3R10: h3r10.optional(),
+  city: citySlug,
+}).strict();
 
 export const presenceSchema = z.object({
   areaId: z.string().uuid(),

@@ -7,7 +7,7 @@ import {
   originBelongsToLocality,
   resolveOriginCentroid,
 } from "../../src/features/area/h3.ts";
-import { resolveAreaSchema } from "../../src/features/area/schema.ts";
+import { resolveAreaSchema, nearbyQuerySchema } from "../../src/features/area/schema.ts";
 
 const LOKMAT = { lat: 19.8754883, lng: 75.3575326 };
 const SCHOOL = { lat: 19.8758598, lng: 75.3653375 };
@@ -87,4 +87,12 @@ test("resolve schema accepts a valid res-10 origin and rejects a malformed one",
   assert.equal(resolveAreaSchema.safeParse(base).success, true);
   assert.equal(resolveAreaSchema.safeParse({ ...base, originH3R10: lokmatR8 }).success, false);
   assert.equal(resolveAreaSchema.safeParse({ ...base, originH3R10: "nope" }).success, false);
+});
+
+test("nearby preview schema accepts a picked area and rejects malformed cells", () => {
+  const base = { h3r8: lokmatR8, h3r7: latLngToCell(LOKMAT.lat, LOKMAT.lng, 7), city: "sambhajinagar" };
+  assert.equal(nearbyQuerySchema.safeParse({ ...base, originH3R10: lokmatR10 }).success, true);
+  assert.equal(nearbyQuerySchema.safeParse(base).success, true);
+  assert.equal(nearbyQuerySchema.safeParse({ ...base, h3r7: "nope" }).success, false);
+  assert.equal(nearbyQuerySchema.safeParse({ ...base, originH3R10: lokmatR8 }).success, false);
 });
