@@ -44,7 +44,7 @@ type SheetSnap = "peek" | "mid" | "full";
 type AreaIds = { locality: string; ward: string; city: string };
 type AreaSource = "auto" | "manual";
 type SavedArea = { areaIds: AreaIds; localityName: string };
-type PreviewArea = SavedArea & { displayName: string; citySlug: string; h3r8: string; h3r7: string };
+type PreviewArea = SavedArea & { displayName: string; citySlug: string; h3r8: string; h3r7: string; h3r10: string };
 type PickedArea = {
   name: string;
   label: string;
@@ -457,12 +457,15 @@ export default function NearbyPage() {
     const h3 = await import("h3-js");
     const h3r8 = h3.latLngToCell(lat, lng, 8);
     const h3r7 = h3.cellToParent(h3r8, 7);
+    // Res 10 keeps the picked point (~35-70 m) without storing raw lat/lng.
+    const h3r10 = h3.latLngToCell(lat, lng, 10);
     const res = await fetch("/api/area/resolve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         h3r8,
         h3r7,
+        originH3R10: h3r10,
         city: citySlug,
         save: options.save,
         ...(displayName ? { name: displayName } : {}),
@@ -477,7 +480,7 @@ export default function NearbyPage() {
       }
       await loadNearby(selectedRadius ?? DEFAULT_RADIUS_M);
     }
-    return { json, h3r8, h3r7, citySlug };
+    return { json, h3r8, h3r7, h3r10, citySlug };
   }
 
   function previewFromResult(
@@ -499,6 +502,7 @@ export default function NearbyPage() {
       citySlug: result.citySlug,
       h3r8: result.h3r8,
       h3r7: result.h3r7,
+      h3r10: result.h3r10,
     };
   }
 
@@ -658,6 +662,7 @@ export default function NearbyPage() {
         body: JSON.stringify({
           h3r8: previewArea.h3r8,
           h3r7: previewArea.h3r7,
+          originH3R10: previewArea.h3r10,
           city: previewArea.citySlug,
           save: true,
           name: previewArea.displayName,

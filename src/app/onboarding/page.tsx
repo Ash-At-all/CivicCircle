@@ -54,10 +54,11 @@ export default function OnboardingPage() {
     const h3 = await import("h3-js");
     const h3r8 = h3.latLngToCell(lat, lng, 8);
     const h3r7 = h3.cellToParent(h3r8, 7);
+    const h3r10 = h3.latLngToCell(lat, lng, 10);
     const res = await fetch("/api/area/resolve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ h3r8, h3r7, city: citySlug }),
+      body: JSON.stringify({ h3r8, h3r7, originH3R10: h3r10, city: citySlug }),
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error((json as { error?: string }).error || "Could not set your area.");
