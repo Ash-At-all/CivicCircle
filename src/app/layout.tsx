@@ -36,7 +36,7 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: "/favicon.svg", type: "image/svg+xml" },
-      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-192-v2.png", sizes: "192x192", type: "image/png" },
     ],
     apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
@@ -54,7 +54,7 @@ export const metadata: Metadata = {
     siteName: siteConfig.name,
     images: [
       {
-        url: "/icons/icon-512.png",
+        url: "/icons/icon-512-v2.png",
         width: 512,
         height: 512,
         alt: siteConfig.name,
@@ -65,7 +65,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: `${siteConfig.name}  -  City boards and live chat`,
     description: siteConfig.description,
-    images: ["/icons/icon-512.png"],
+    images: ["/icons/icon-512-v2.png"],
     creator: siteConfig.creator,
   },
 };

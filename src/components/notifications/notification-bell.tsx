@@ -324,7 +324,7 @@ export function NotificationBell({ className = "" }: { className?: string }) {
             try {
               new Notification("CivicCircle", {
                 body: "New area chat message",
-                icon: "/icons/icon-192.png",
+                icon: "/icons/icon-192-v2.png",
                 tag: "civiccircle-area-chat",
               });
             } catch {

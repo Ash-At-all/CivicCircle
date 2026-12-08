@@ -1,4 +1,4 @@
-const CACHE_NAME = "civiccircle-shell-v3";
+const CACHE_NAME = "civiccircle-shell-v4";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {
@@ -6,8 +6,8 @@ self.addEventListener("install", (event) => {
     caches.open(CACHE_NAME).then((cache) => cache.addAll([
       OFFLINE_URL,
       "/manifest.webmanifest",
-      "/icons/icon-192.png",
-      "/icons/icon-512.png",
+      "/icons/icon-192-v2.png",
+      "/icons/icon-512-v2.png",
       "/icons/apple-touch-icon.png",
     ])).then(() => self.skipWaiting()),
   );
@@ -35,7 +35,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname.startsWith("/_next/static/") || ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"].includes(url.pathname)) {
+  if (url.pathname.startsWith("/_next/static/") || ["/manifest.webmanifest", "/icons/icon-192-v2.png", "/icons/icon-512-v2.png", "/icons/apple-touch-icon.png"].includes(url.pathname)) {
     event.respondWith(caches.match(request).then(async (cached) => {
       if (cached) return cached;
       const response = await fetch(request);
