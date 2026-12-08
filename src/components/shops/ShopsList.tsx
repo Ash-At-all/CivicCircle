@@ -30,6 +30,7 @@ export function ShopsList({
   onCategoryChange,
   query,
   onQueryChange,
+  idPrefix = "shop",
 }: {
   shops: NearbyShop[];
   language?: ShopLanguage;
@@ -39,6 +40,7 @@ export function ShopsList({
   onCategoryChange: (category: ShopCategory | "all") => void;
   query: string;
   onQueryChange: (query: string) => void;
+  idPrefix?: string;
 }) {
   const [sort, setSort] = useState<SortMode>("nearest");
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
@@ -217,6 +219,7 @@ export function ShopsList({
               language={language}
               highlighted={selectedShopId === shop.id}
               reviewsSignal={selectedShopId === shop.id ? reviewsSignal : 0}
+              idPrefix={idPrefix}
             />
           ))}
         </div>

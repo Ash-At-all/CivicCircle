@@ -115,11 +115,13 @@ export function ShopCard({
   language = "en",
   highlighted = false,
   reviewsSignal = 0,
+  idPrefix = "shop",
 }: {
   shop: NearbyShop;
   language?: ShopLanguage;
   highlighted?: boolean;
   reviewsSignal?: number;
+  idPrefix?: string;
 }) {
   const [reportOpen, setReportOpen] = useState(false);
   const [issue, setIssue] = useState<(typeof ISSUE_OPTIONS)[number]>("Wrong name");
@@ -330,7 +332,7 @@ export function ShopCard({
 
   return (
     <article
-      id={`shop-${shop.id}`}
+      id={`${idPrefix}-${shop.id}`}
       tabIndex={-1}
       className={`rounded-[var(--radius-md)] border bg-[var(--surface)] p-4 transition-colors ${
         highlighted

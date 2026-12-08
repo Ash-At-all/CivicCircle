@@ -702,9 +702,15 @@ export default function NearbyPage() {
     setShopReviewSignal((n) => n + 1);
     setTab("shops");
     setSnap("mid");
+    // The desktop sidebar and the mobile sheet both render every shop, so the
+    // card id must be scoped to the copy that is actually visible (lg = 1024px).
+    const idPrefix = window.matchMedia("(min-width: 1024px)").matches
+      ? "shop"
+      : "shop-mobile";
     window.setTimeout(() => {
-      document.getElementById(`shop-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-      document.getElementById(`shop-${id}`)?.focus({ preventScroll: true });
+      const card = document.getElementById(`${idPrefix}-${id}`);
+      card?.scrollIntoView({ behavior: "smooth", block: "center" });
+      card?.focus({ preventScroll: true });
     }, 120);
   }
 
@@ -900,6 +906,7 @@ export default function NearbyPage() {
           onCategoryChange={setCategory}
           query={query}
           onQueryChange={setQuery}
+          idPrefix="shop"
         />
       </NearbySidebar>
 
@@ -1221,6 +1228,7 @@ export default function NearbyPage() {
                   onCategoryChange={setCategory}
                   query={query}
                   onQueryChange={setQuery}
+                  idPrefix="shop-mobile"
                 />
               </div>
 
