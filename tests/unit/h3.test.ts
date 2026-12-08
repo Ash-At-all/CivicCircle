@@ -26,7 +26,7 @@ test("converts coordinates to locality, ward, and city cells", () => {
 });
 
 test("rejects coordinates outside the launch city", () => {
-  assert.throws(() => coordsToAreaCells(18.5, 73.8), /outside the launch city/i);
+  assert.throws(() => coordsToAreaCells(18.5, 73.8), /outside the supported city/i);
 });
 
 test("computes a centroid for a valid cell", () => {

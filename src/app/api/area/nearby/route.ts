@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { cellCentroid, validateAreaCell } from "@/features/area/h3";
+import { resolveOriginCentroid, validateAreaCell } from "@/features/area/h3";
 import { DEFAULT_CITY_SLUG, getCityConfig } from "@/features/area/cities";
 import { clampRadiusM } from "@/features/area/radius";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     const { data: location, error: locationError } = await supabase
       .from("profile_locations")
       .select(
-        `h3_r8, locality_area_id, ward_area_id, city_area_id, show_presence,
+        `h3_r8, origin_h3_r10, locality_area_id, ward_area_id, city_area_id, show_presence,
          locality:areas!profile_locations_locality_area_id_fkey(name),
          city:areas!profile_locations_city_area_id_fkey(name, city_slug)`,
       )
@@ -51,7 +51,8 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Set your area to continue.", code: "invalid_area" }, { status: 400 });
     }
 
-    const centroid = cellCentroid(location.h3_r8);
+    // Picked point centroid when saved; legacy rows keep the res-8 centroid.
+    const centroid = resolveOriginCentroid(location.origin_h3_r10, location.h3_r8);
 
     const [{ data: shops, error: shopsError }, { data: people, error: peopleError }] = await Promise.all([
       supabase.rpc("nearby_shops", { p_lat: centroid.lat, p_lng: centroid.lng, p_max_m: radiusM }),
