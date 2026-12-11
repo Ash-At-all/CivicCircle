@@ -183,6 +183,7 @@ export default function NearbyPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [isMapLoading, setIsMapLoading] = useState(true);
   const [isResolvingArea, setIsResolvingArea] = useState(false);
   const [areaProgressStep, setAreaProgressStep] = useState(-1);
@@ -416,16 +417,24 @@ export default function NearbyPage() {
         const res = await fetch(`/api/area/nearby?${params.toString()}`, {
           signal: controller.signal,
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (!controller.signal.aborted) {
+            setPreviewError("Could not load this area. Try again.");
+          }
+          return;
+        }
         const json = (await res.json()) as NearbyResponse;
         if (controller.signal.aborted) return;
+        setPreviewError(null);
         setData({
           ...json,
           localityName: previewLabel || json.localityName || "Your area",
           showPresence: false,
         });
       } catch {
-        // Keep the previous view while the preview read is in flight.
+        if (!controller.signal.aborted) {
+          setPreviewError("Could not load this area. Try again.");
+        }
       }
     })();
     return () => {
@@ -596,6 +605,7 @@ export default function NearbyPage() {
     setBusy(true);
     setIsResolvingArea(true);
     setError(null);
+    setPreviewError(null);
     try {
       if (!("geolocation" in navigator)) throw new Error("Location is not available in this browser.");
       const position = await new Promise<GeolocationPosition>((resolve, reject) =>
@@ -676,6 +686,7 @@ export default function NearbyPage() {
     setBusy(true);
     setIsResolvingArea(true);
     setError(null);
+    setPreviewError(null);
     runAreaProgress();
     const isFirstPick = !areaState.saved;
     try {
@@ -864,6 +875,14 @@ export default function NearbyPage() {
   if (!data) {
     return (
       <main className="relative min-h-[100dvh] overflow-hidden bg-[var(--canvas)]">
+        {bannerOpen ? (
+          <DefaultLocationBanner
+            nonce={bannerNonce}
+            busy={bannerBusy}
+            onYes={() => void confirmDefaultLocation()}
+            onNotNow={dismissDefaultBanner}
+          />
+        ) : null}
         <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-2xl flex-col px-4 pb-8 pt-[max(env(safe-area-inset-top),16px)]">
           <header className="flex items-center gap-3 py-2">
             <span className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--surface)]">
@@ -894,13 +913,20 @@ export default function NearbyPage() {
                 onUseLocation={locateFromGeolocation}
                 onChooseManually={() => setMode("pick")}
                 busy={busy}
-                error={error}
+                error={previewError ?? error}
               />
             ) : (
-              <AreaPicker
-                onCancel={() => setMode("consent")}
-                onPick={handleManualPick}
-              />
+              <>
+                {previewError ? (
+                  <p className="mb-3 text-[13px] text-[var(--accent-red)]" role="alert">
+                    {previewError}
+                  </p>
+                ) : null}
+                <AreaPicker
+                  onCancel={() => setMode("consent")}
+                  onPick={handleManualPick}
+                />
+              </>
             )}
           </div>
         </div>
