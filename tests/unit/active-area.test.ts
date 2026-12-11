@@ -44,6 +44,17 @@ test("saved default becomes active until a manual pick overrides it", () => {
   assert.equal(hasPendingDefault(state), false);
 });
 
+test("a fresh manual pick is previewed and opens the default question", () => {
+  const next = applyManualPick(createAreaSessionState(), pickedArea);
+
+  assert.equal(next.saved, null);
+  assert.equal(next.session?.areaIds.locality, PICKED_IDS.locality);
+  assert.equal(next.pendingDefault?.areaIds.locality, PICKED_IDS.locality);
+  assert.equal(activeArea(next)?.areaIds.locality, PICKED_IDS.locality);
+  assert.equal(isPreviewArea(next), true);
+  assert.equal(hasPendingDefault(next), true);
+});
+
 test("a different manual pick becomes the active area immediately and opens the default question", () => {
   const state = withSavedArea(createAreaSessionState(), savedArea);
   const next = applyManualPick(state, pickedArea);

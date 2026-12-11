@@ -676,16 +676,11 @@ export default function NearbyPage() {
     setIsResolvingArea(true);
     setError(null);
     runAreaProgress();
+    const isFirstPick = !areaState.saved;
     try {
-      if (!areaState.saved) {
-        // First-time setup has no default to preserve, so commit immediately.
-        await resolveFromCoords(result.lat, result.lng, result.city, { save: true }, result.name);
-        setAreaState((state) => clearSession(state));
-        setMode("consent");
-        setShowRadiusPrompt(true);
-        return;
-      }
-
+      // Every manual pick is a preview first. The first-time user has no saved
+      // default to preserve, but still gets the same question: "Yes" is the
+      // only place a default is written.
       const resolved = await resolveFromCoords(
         result.lat,
         result.lng,
@@ -701,8 +696,9 @@ export default function NearbyPage() {
       // read lands, the map/shops) follow the session area right away.
       setMode("consent");
       setAreaState((state) => applyManualPick(state, next));
+      if (isFirstPick) setShowRadiusPrompt(true);
 
-      if (sameAreaIds(next.areaIds, areaState.saved.areaIds)) {
+      if (areaState.saved && sameAreaIds(next.areaIds, areaState.saved.areaIds)) {
         // Re-picking the saved default returns the view to saved data.
         await loadNearby(selectedRadius ?? DEFAULT_RADIUS_M);
       } else {
