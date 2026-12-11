@@ -54,7 +54,7 @@ const NearbyMap = dynamic(() => import("@/components/map/NearbyMap").then((m) =>
 
 type Mode = "consent" | "pick";
 type SheetSnap = "peek" | "mid" | "full";
-type AreaIds = { locality: string; ward: string; city: string };
+type AreaIds = { locality: string; ward: string; city: string; h3r10?: string | null };
 type SavedArea = { areaIds: AreaIds; localityName: string };
 type PreviewArea = SavedArea & {
   displayName: string;
@@ -580,6 +580,7 @@ export default function NearbyPage() {
         locality: area.locality.id,
         ward: area.ward.id,
         city: area.city.id,
+        h3r10: result.h3r10,
       },
       displayName,
       localityName: displayName,

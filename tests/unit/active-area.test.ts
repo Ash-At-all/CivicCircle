@@ -15,8 +15,14 @@ import {
 
 const SAVED_IDS = { locality: "aa111111111111111", ward: "aa211111111111111", city: "aa311111111111111" };
 const PICKED_IDS = { locality: "bb111111111111111", ward: "bb211111111111111", city: "bb311111111111111" };
+const SAVED_ORIGIN = "ac111111111111111";
+const OTHER_ORIGIN = "ad111111111111111";
 
 const savedArea = { areaIds: SAVED_IDS, localityName: "Old Mohalla" };
+const savedAreaWithOrigin = {
+  areaIds: { ...SAVED_IDS, h3r10: SAVED_ORIGIN },
+  localityName: "Old Mohalla",
+};
 const pickedArea = {
   areaIds: PICKED_IDS,
   localityName: "Baner",
@@ -53,6 +59,31 @@ test("a fresh manual pick is previewed and opens the default question", () => {
   assert.equal(activeArea(next)?.areaIds.locality, PICKED_IDS.locality);
   assert.equal(isPreviewArea(next), true);
   assert.equal(hasPendingDefault(next), true);
+});
+
+test("a different origin in the same area is a new pick", () => {
+  const state = withSavedArea(createAreaSessionState(), savedAreaWithOrigin);
+  const next = applyManualPick(state, {
+    ...pickedArea,
+    areaIds: { ...SAVED_IDS, h3r10: OTHER_ORIGIN },
+  });
+
+  assert.equal(next.pendingDefault?.areaIds.h3r10, OTHER_ORIGIN);
+  assert.equal(hasPendingDefault(next), true);
+  assert.equal(isPreviewArea(next), true);
+  assert.equal(activeArea(next)?.areaIds.h3r10, OTHER_ORIGIN);
+});
+
+test("the same area and origin does not reopen the default question", () => {
+  const state = withSavedArea(createAreaSessionState(), savedAreaWithOrigin);
+  const next = applyManualPick(state, {
+    ...pickedArea,
+    areaIds: { ...SAVED_IDS, h3r10: SAVED_ORIGIN },
+  });
+
+  assert.equal(next.pendingDefault, null);
+  assert.equal(hasPendingDefault(next), false);
+  assert.equal(isPreviewArea(next), false);
 });
 
 test("a different manual pick becomes the active area immediately and opens the default question", () => {
@@ -103,8 +134,11 @@ test("clearing the session returns to the saved default", () => {
   assert.equal(activeArea(cleared)?.areaIds.locality, SAVED_IDS.locality);
 });
 
-test("sameAreaIds compares locality/ward/city", () => {
+test("sameAreaIds compares locality/ward/city and the res-10 origin", () => {
   assert.equal(sameAreaIds(PICKED_IDS, PICKED_IDS), true);
   assert.equal(sameAreaIds({ ...PICKED_IDS, locality: "cc111111111111111" }, PICKED_IDS), false);
   assert.equal(sameAreaIds(null, PICKED_IDS), false);
+  assert.equal(sameAreaIds({ ...PICKED_IDS, h3r10: SAVED_ORIGIN }, { ...PICKED_IDS, h3r10: SAVED_ORIGIN }), true);
+  assert.equal(sameAreaIds({ ...PICKED_IDS, h3r10: SAVED_ORIGIN }, { ...PICKED_IDS, h3r10: OTHER_ORIGIN }), false);
+  assert.equal(sameAreaIds({ ...PICKED_IDS, h3r10: SAVED_ORIGIN }, PICKED_IDS), false);
 });

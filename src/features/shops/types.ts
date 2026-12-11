@@ -29,5 +29,5 @@ export type NearbyResponse = {
   shops: NearbyShop[];
   people: PeopleBucket[];
   showPresence: boolean;
-  areaIds?: { locality: string; ward: string; city: string };
+  areaIds?: { locality: string; ward: string; city: string; h3r10?: string | null };
 };

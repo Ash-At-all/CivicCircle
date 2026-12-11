@@ -85,7 +85,12 @@ export async function GET(request: Request) {
     let citySlug: string;
     let cityName: string;
     let showPresence: boolean;
-    let areaIds: { locality: string; ward: string; city: string } | undefined;
+    let areaIds: {
+      locality: string;
+      ward: string;
+      city: string;
+      h3r10?: string | null;
+    } | undefined;
 
     if (previewArea) {
       // Manual pick preview: no saved row is read and presence stays off.
@@ -123,6 +128,9 @@ export async function GET(request: Request) {
         locality: location.locality_area_id,
         ward: location.ward_area_id,
         city: location.city_area_id,
+        // The client compares this against a new pick so a different point in
+        // the same locality still opens the default question.
+        h3r10: location.origin_h3_r10 ?? null,
       };
     }
 

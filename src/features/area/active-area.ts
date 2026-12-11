@@ -1,4 +1,13 @@
-export type AreaIdSet = { locality: string; ward: string; city: string };
+export type AreaIdSet = {
+  locality: string;
+  ward: string;
+  city: string;
+  /**
+   * Optional res-10 origin. Two picks can share the same locality/ward/city
+   * while pointing at different spots, so the origin is part of the identity.
+   */
+  h3r10?: string | null;
+};
 
 export type AreaIdentity = {
   areaIds: AreaIdSet;
@@ -35,7 +44,11 @@ export function sameAreaIds(
   b: AreaIdSet | null | undefined,
 ) {
   if (!a || !b) return false;
-  return a.locality === b.locality && a.ward === b.ward && a.city === b.city;
+  if (a.locality !== b.locality || a.ward !== b.ward || a.city !== b.city) return false;
+  // A res-10 origin makes two picks in the same area distinct. A legacy saved
+  // row without an origin never matches a known origin, so the banner can offer
+  // to upgrade it; two legacy rows keep the old id-only behaviour.
+  return (a.h3r10 ?? null) === (b.h3r10 ?? null);
 }
 
 /**
@@ -59,8 +72,9 @@ export function withSavedArea<TSaved extends AreaIdentity, TSession extends Area
 
 /**
  * A manual pick becomes the active session area immediately. The banner is
- * only queued when the pick differs from the saved default; picking the saved
- * area again just refreshes the session label and closes any open prompt.
+ * only queued when the pick differs from the saved default, including a new
+ * res-10 origin inside the same locality; picking the saved area at the saved
+ * origin again just refreshes the session label and closes any open prompt.
  */
 export function applyManualPick<TSaved extends AreaIdentity, TSession extends AreaIdentity>(
   state: AreaSessionState<TSaved, TSession>,
